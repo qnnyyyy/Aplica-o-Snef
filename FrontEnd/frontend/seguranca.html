@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SNEF - Segurança da Conta</title>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script>
+        (function() {
+            if (!localStorage.getItem('token')) window.location.href = 'login.html';
+            if (!['admin', 'dono'].includes((localStorage.getItem('role') || '').toLowerCase())) window.location.href = 'index.html';
+        })();
+    </script>
+    <style>
+        :root {
+            --cor-fundo-principal: #F4F7F9;
+            --cor-texto-principal: #333333;
+            --cor-azul-snef: #368D6D;
+            --cor-borda-detalhe: #E0E0E0;
+            --cor-card-fundo: #FFFFFF;
+            --cor-destaque-shadow: rgba(0, 0, 0, 0.1);
+            --cor-botao-hover: #286B52;
+            --cor-logout: #D9534F;
+        }
+
+        body {
+            font-family: 'Montserrat', sans-serif;
+            background-color: var(--cor-fundo-principal);
+            color: var(--cor-texto-principal);
+            margin: 0;
+            padding: 15px;
+        }
+
+        #header-snef {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin: 0 auto 25px;
+            border-bottom: 2px solid var(--cor-borda-detalhe);
+            padding-bottom: 15px;
+            max-width: 1200px;
+            position: relative;
+        }
+
+        #header-snef h1 {
+            font-size: 1.6em;
+            color: var(--cor-azul-snef);
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin: 0;
+            font-weight: 700;
+        }
+
+        .animated-button, .btn-logout {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 8px 16px;
+            color: #FFFFFF;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-family: 'Montserrat', sans-serif;
+            font-weight: 500;
+            font-size: 0.95em;
+            transition: all 0.3s ease;
+        }
+
+        .animated-button { background-color: var(--cor-azul-snef); box-shadow: 0 2px 5px var(--cor-destaque-shadow); }
+        .animated-button:hover { background-color: var(--cor-botao-hover); transform: translateY(-1px); }
+        .btn-logout { background-color: var(--cor-logout); font-weight: 600; }
+        .btn-logout:hover { opacity: 0.9; transform: translateY(-1px); }
+        .btn-secondary { background-color: #6c757d; }
+        .btn-danger { background-color: var(--cor-logout); }
+
+        .container { max-width: 620px; margin: 0 auto; display: grid; gap: 20px; }
+
+        .card {
+            background: var(--cor-card-fundo);
+            padding: 25px;
+            border-radius: 6px;
+            border: 1px solid var(--cor-borda-detalhe);
+            box-shadow: 0 4px 15px var(--cor-destaque-shadow);
+        }
+
+        .card h2 {
+            color: var(--cor-azul-snef);
+            margin-top: 0;
+            border-bottom: 1px solid var(--cor-borda-detalhe);
+            padding-bottom: 10px;
+            font-size: 1.4em;
+        }
+
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-weight: 700;
+            font-size: 0.85em;
+        }
+
+        .status-pill.on { background: #e6f4ea; color: #1e7d34; }
+        .status-pill.off { background: #fdecea; color: #b3261e; }
+
+        .hint { font-size: 0.88em; color: #666; line-height: 1.5; }
+
+        .form-group { display: flex; flex-direction: column; margin-bottom: 15px; }
+        .form-group label { font-weight: bold; margin-bottom: 5px; font-size: 0.9em; }
+        .form-group input {
+            padding: 12px;
+            border: 1px solid var(--cor-borda-detalhe);
+            border-radius: 4px;
+            font-family: 'Montserrat', sans-serif;
+            font-size: 1em;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        #qr-box { text-align: center; margin: 15px 0; }
+        #qr-box img { width: 200px; height: 200px; border: 1px solid var(--cor-borda-detalhe); border-radius: 6px; }
+        #secret-text { font-family: monospace; font-size: 0.95em; letter-spacing: 2px; word-break: break-all; background: #f1f3f5; padding: 8px 12px; border-radius: 4px; display: inline-block; }
+
+        #recovery-list {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin: 15px 0;
+        }
+
+        #recovery-list code {
+            background: #f1f3f5;
+            padding: 8px;
+            border-radius: 4px;
+            text-align: center;
+            font-size: 1em;
+            letter-spacing: 1px;
+        }
+
+        .feedback { font-size: 0.85em; padding: 10px; border-radius: 6px; display: none; margin-top: 12px; }
+        .feedback.ok { display: block; background: #e6f4ea; color: #1e7d34; }
+        .feedback.err { display: block; background: #fdecea; color: #b3261e; }
+
+        .logins { width: 100%; border-collapse: collapse; font-size: 0.88em; }
+        .logins th { text-align: left; padding: 10px; border-bottom: 2px solid var(--cor-azul-snef); color: #555; }
+        .logins td { padding: 10px; border-bottom: 1px solid #eee; }
+        .logins .ok { color: #1e7d34; font-weight: 700; }
+        .logins .falha { color: #b3261e; font-weight: 700; }
+
+        .step { display: none; }
+        .step.active { display: block; }
+
+        @media (min-width: 768px) {
+            body { padding: 20px; }
+            #header-snef h1 { position: absolute; left: 50%; transform: translateX(-50%); font-size: 2.2em; }
+        }
+    </style>
+</head>
+<body>
+
+<header id="header-snef">
+    <a href="index.html" style="text-decoration:none"><button class="animated-button"><i class="fa-solid fa-house"></i> Home</button></a>
+    <h1>SNEF</h1>
+    <button id="btn-logout" class="btn-logout"><i class="fa-solid fa-right-from-bracket"></i> Sair</button>
+</header>
+
+<div class="container">
+    <div class="card">
+        <h2><i class="fa-solid fa-shield-halved"></i> Verificação em duas etapas</h2>
+        <p class="hint">Além da senha, o login passa a pedir um código de 6 dígitos gerado no seu celular (Google Authenticator, Microsoft Authenticator, Authy ou similar). Mesmo que alguém descubra a sua senha, não consegue entrar sem o aparelho.</p>
+
+        <p>Situação: <span id="status-pill" class="status-pill off"><i class="fa-solid fa-circle-notch fa-spin"></i> Verificando...</span></p>
+
+        <div id="step-off" class="step">
+            <button id="btn-start" class="animated-button" style="width:100%"><i class="fa-solid fa-lock"></i> Ativar verificação em duas etapas</button>
+        </div>
+
+        <div id="step-setup" class="step">
+            <p class="hint"><strong>1.</strong> Abra o aplicativo autenticador e escaneie o QR Code abaixo.<br><strong>2.</strong> Digite o código de 6 dígitos que o aplicativo mostrar.</p>
+            <div id="qr-box">
+                <img id="qr-img" alt="QR Code da verificação em duas etapas">
+                <p class="hint">Sem câmera? Digite esta chave no aplicativo:<br><span id="secret-text"></span></p>
+            </div>
+            <form id="enable-form">
+                <div class="form-group">
+                    <label for="enable-code">Código de 6 dígitos</label>
+                    <input type="text" id="enable-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required>
+                </div>
+                <button type="submit" class="animated-button" style="width:100%"><i class="fa-solid fa-check"></i> Confirmar e ativar</button>
+            </form>
+        </div>
+
+        <div id="step-recovery" class="step">
+            <p class="hint"><strong>Guarde estes códigos de recuperação em um lugar seguro.</strong> Cada um vale uma única vez e serve para entrar caso você perca o celular. Eles não serão mostrados de novo.</p>
+            <div id="recovery-list"></div>
+            <button id="btn-done" class="animated-button" style="width:100%"><i class="fa-solid fa-check"></i> Já guardei os códigos</button>
+        </div>
+
+        <div id="step-on" class="step">
+            <p class="hint">Para desativar, confirme a sua senha e um código atual do aplicativo (ou um código de recuperação).</p>
+            <form id="disable-form">
+                <div class="form-group">
+                    <label for="disable-password">Senha</label>
+                    <input type="password" id="disable-password" required>
+                </div>
+                <div class="form-group">
+                    <label for="disable-code">Código</label>
+                    <input type="text" id="disable-code" autocomplete="one-time-code" maxlength="12" required>
+                </div>
+                <button type="submit" class="animated-button btn-danger" style="width:100%"><i class="fa-solid fa-lock-open"></i> Desativar</button>
+            </form>
+        </div>
+
+        <div id="feedback" class="feedback"></div>
+    </div>
+
+    <div class="card">
+        <h2><i class="fa-solid fa-clock-rotate-left"></i> Meus acessos</h2>
+        <p class="hint">As 15 últimas tentativas de login com o seu e-mail. Se aparecer algo que não foi você, troque a senha.</p>
+        <div style="overflow-x:auto">
+            <table class="logins">
+                <thead>
+                    <tr><th>Data e hora</th><th>Resultado</th><th>Endereço IP</th></tr>
+                </thead>
+                <tbody id="logins-tbody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script type="module" src="./src/controllers/seguranca.js"></script>
+<script>
+    document.getElementById('btn-logout').addEventListener('click', () => {
+        localStorage.clear();
+        window.location.href = 'login.html';
+    });
+</script>
+</body>
+</html>

@@ -6,7 +6,10 @@ const path = require('path')
 
 const app = express()
 
+const FUSO_BRASILIA = '-03:00'
+
 const db = mysql.createPool({
+    timezone: FUSO_BRASILIA,
     host: process.env.DB_HOST,
     port: process.env.DB_PORT || 3306,
     user: process.env.DB_USER,
@@ -16,6 +19,10 @@ const db = mysql.createPool({
     waitForConnections: true,
     connectionLimit: 10,
     queueLimit: 0
+})
+
+db.on('connection', (conexao) => {
+    conexao.query(`SET time_zone = '${FUSO_BRASILIA}'`)
 })
 
 const dbPromise = db.promise()
@@ -48,6 +55,9 @@ app.use('/api/stations', stationRouter(dbPromise))
 
 const teamRouter = require('./routers/teamRouter')
 app.use('/api/team', teamRouter(dbPromise))
+
+const analyticsRouter = require('./routers/analyticsRouter')
+app.use('/api/analytics', analyticsRouter(dbPromise))
 
 const cameraApiKeyMiddleware = require('./cameraApiKeyMiddleware')
 const verifyCameraApiKey = cameraApiKeyMiddleware(dbPromise)

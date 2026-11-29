@@ -34,7 +34,7 @@ async function enviarDigestoDiario(dbPromise) {
         if (entradas.length === 0) continue
 
         const [destinatarios] = await dbPromise.query(
-            "SELECT email, name FROM users WHERE tenant_id = ? AND role IN ('ADMIN', 'DONO') AND active = TRUE",
+            "SELECT email, name FROM users WHERE tenant_id = ? AND role IN ('ADMIN', 'DONO') AND active = TRUE AND notify_audit = TRUE",
             [tenant.id]
         )
 

@@ -194,7 +194,7 @@
             margin-top: 15px;
         }
 
-        #btn-export-full-report, #btn-export-selected {
+        #btn-export-full-report, #btn-export-selected, #btn-export-pdf {
             display: flex;
             align-items: center;
             justify-content: center;
@@ -280,6 +280,7 @@
     <div id="export-toolbar" style="display:none">
         <button id="btn-export-selected" disabled><i class="fa-solid fa-file-arrow-down"></i> Exportar Selecionados (<span id="selected-count">0</span>)</button>
         <button id="btn-export-full-report"><i class="fa-solid fa-file-excel"></i> Exportar Tabela Completa (.xlsx)</button>
+        <button id="btn-export-pdf"><i class="fa-solid fa-file-pdf"></i> Exportar PDF</button>
     </div>
 
     <div class="table-responsive">
@@ -302,6 +303,8 @@
 
 <script src="https://unpkg.com/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script src="https://unpkg.com/chart.js@4/dist/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script type="module" src="./src/controllers/reports.js"></script>
 <script>
     document.getElementById('btn-logout').addEventListener('click', () => {

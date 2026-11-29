@@ -210,6 +210,13 @@ CREATE TABLE users (
     active BOOLEAN DEFAULT TRUE,
 
     is_maintenance BOOLEAN DEFAULT FALSE,
+    totp_secret VARCHAR(255) NULL,
+    totp_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    totp_recovery TEXT NULL,
+    notify_cameras BOOLEAN NOT NULL DEFAULT TRUE,
+    notify_capacity BOOLEAN NOT NULL DEFAULT TRUE,
+    notify_weekly BOOLEAN NOT NULL DEFAULT TRUE,
+    notify_audit BOOLEAN NOT NULL DEFAULT TRUE,
     phone_number VARCHAR(30) NULL,
 
     last_login DATETIME NULL,

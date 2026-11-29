@@ -2,6 +2,10 @@ const router = require('express').Router()
 const bcrypt = require('bcryptjs')
 const jwt = require('jsonwebtoken')
 const crypto = require('crypto')
+const { authenticator } = require('otplib')
+const QRCode = require('qrcode')
+const adminMiddleware = require('../adminMiddleware')
+const { encrypt, decrypt } = require('../utils/cameraCrypto')
 const { transporter, logoAttachment } = require('../utils/mailer')
 const { approveRegistration, rejectRegistration } = require('../services/registrationDecisions')
 
@@ -500,6 +504,7 @@ module.exports = function (dbPromise) {
             await registrarTentativaLogin(email, true, req)
 
             if (matches.length === 1) {
+                if (await exigirSegundoFator(res, matches[0])) return
                 return issueLoginResponse(res, matches[0], req)
             }
 
@@ -546,9 +551,232 @@ module.exports = function (dbPromise) {
                 return res.status(404).json({ message: 'Conta não encontrada' })
             }
 
+            if (await exigirSegundoFator(res, users[0])) return
             issueLoginResponse(res, users[0], req)
         } catch {
             res.status(403).json({ message: 'Seleção expirada, faça login novamente' })
+        }
+    })
+
+    async function contaComSegundoFator(email) {
+        const [rows] = await dbPromise.query(
+            'SELECT * FROM users WHERE email = ? AND totp_enabled = TRUE LIMIT 1',
+            [email]
+        )
+        return rows[0] || null
+    }
+
+    async function exigirSegundoFator(res, user) {
+        if (!(await contaComSegundoFator(user.email))) return false
+
+        const twoFactorToken = jwt.sign(
+            { purpose: '2fa', userId: user.id },
+            process.env.JWT_SECRET,
+            { expiresIn: '5m' }
+        )
+        res.json({ status: '2fa_required', twoFactorToken })
+        return true
+    }
+
+    function normalizarCodigo(code) {
+        return String(code || '').replace(/[\s-]/g, '').toLowerCase()
+    }
+
+    async function usarCodigoDeRecuperacao(conta, codigo) {
+        const hashes = JSON.parse(conta.totp_recovery || '[]')
+
+        for (let i = 0; i < hashes.length; i++) {
+            if (await bcrypt.compare(codigo, hashes[i])) {
+                hashes.splice(i, 1)
+                await dbPromise.query(
+                    'UPDATE users SET totp_recovery = ? WHERE id = ?',
+                    [JSON.stringify(hashes), conta.id]
+                )
+                return true
+            }
+        }
+        return false
+    }
+
+    async function codigoDoSegundoFatorValido(conta, code) {
+        const codigo = normalizarCodigo(code)
+
+        if (/^\d{6}$/.test(codigo)) {
+            return authenticator.check(codigo, decrypt(conta.totp_secret))
+        }
+        return usarCodigoDeRecuperacao(conta, codigo)
+    }
+
+    router.post('/login/2fa', async (req, res) => {
+        const { twoFactorToken, code } = req.body
+
+        try {
+            const decoded = jwt.verify(twoFactorToken, process.env.JWT_SECRET)
+
+            if (decoded.purpose !== '2fa') {
+                return res.status(403).json({ message: 'Verificação inválida' })
+            }
+
+            const [users] = await dbPromise.query('SELECT * FROM users WHERE id = ?', [decoded.userId])
+            if (users.length === 0) {
+                return res.status(404).json({ message: 'Conta não encontrada' })
+            }
+            const user = users[0]
+
+            const [recentFails] = await dbPromise.query(
+                `SELECT COUNT(*) AS total FROM login_attempts
+                 WHERE email = ? AND success = FALSE AND created_at >= NOW() - INTERVAL ${LOGIN_WINDOW_MINUTES} MINUTE`,
+                [user.email]
+            )
+            if (recentFails[0].total >= LOGIN_MAX_ATTEMPTS) {
+                return res.status(429).json({ message: `Muitas tentativas de login. Tente novamente em ${LOGIN_WINDOW_MINUTES} minutos.` })
+            }
+
+            const conta = await contaComSegundoFator(user.email)
+            if (!conta || !(await codigoDoSegundoFatorValido(conta, code))) {
+                await registrarTentativaLogin(user.email, false, req)
+                return res.status(401).json({ message: 'Código inválido' })
+            }
+
+            issueLoginResponse(res, user, req)
+        } catch {
+            res.status(403).json({ message: 'Verificação expirada, faça login novamente' })
+        }
+    })
+
+    router.get('/2fa/status', simpleAuthMiddleware, async (req, res) => {
+        try {
+            const [users] = await dbPromise.query('SELECT email FROM users WHERE id = ?', [req.user.id])
+            const conta = users[0] && await contaComSegundoFator(users[0].email)
+            res.json({ status: 'success', enabled: !!conta })
+        } catch {
+            res.status(500).json({ status: 'error', message: 'Erro ao consultar a verificação em duas etapas' })
+        }
+    })
+
+    router.post('/2fa/setup', simpleAuthMiddleware, adminMiddleware, async (req, res) => {
+        try {
+            const [users] = await dbPromise.query('SELECT id, email FROM users WHERE id = ?', [req.user.id])
+            const user = users[0]
+
+            if (await contaComSegundoFator(user.email)) {
+                return res.status(400).json({ status: 'error', message: 'A verificação em duas etapas já está ativa.' })
+            }
+
+            const secret = authenticator.generateSecret()
+            await dbPromise.query('UPDATE users SET totp_secret = ? WHERE id = ?', [encrypt(secret), user.id])
+
+            const qrCode = await QRCode.toDataURL(authenticator.keyuri(user.email, 'SNEF', secret))
+            res.json({ status: 'success', secret, qrCode })
+        } catch {
+            res.status(500).json({ status: 'error', message: 'Erro ao iniciar a verificação em duas etapas' })
+        }
+    })
+
+    router.post('/2fa/enable', simpleAuthMiddleware, adminMiddleware, async (req, res) => {
+        const { code } = req.body
+
+        try {
+            const [users] = await dbPromise.query('SELECT * FROM users WHERE id = ?', [req.user.id])
+            const user = users[0]
+
+            if (!user.totp_secret || !authenticator.check(normalizarCodigo(code), decrypt(user.totp_secret))) {
+                return res.status(400).json({ status: 'error', message: 'Código inválido. Confira o horário do celular e tente de novo.' })
+            }
+
+            const recoveryCodes = Array.from({ length: 8 }, () => crypto.randomBytes(4).toString('hex'))
+            const hashes = await Promise.all(recoveryCodes.map(c => bcrypt.hash(c, 8)))
+
+            await dbPromise.query(
+                'UPDATE users SET totp_enabled = TRUE, totp_recovery = ? WHERE id = ?',
+                [JSON.stringify(hashes), user.id]
+            )
+
+            res.json({
+                status: 'success',
+                recoveryCodes: recoveryCodes.map(c => `${c.slice(0, 4)}-${c.slice(4)}`)
+            })
+        } catch {
+            res.status(500).json({ status: 'error', message: 'Erro ao ativar a verificação em duas etapas' })
+        }
+    })
+
+    router.post('/2fa/disable', simpleAuthMiddleware, async (req, res) => {
+        const { password, code } = req.body
+
+        try {
+            const [users] = await dbPromise.query('SELECT * FROM users WHERE id = ?', [req.user.id])
+            const user = users[0]
+
+            if (!(await bcrypt.compare(password || '', user.password_hash))) {
+                return res.status(401).json({ status: 'error', message: 'Senha incorreta' })
+            }
+
+            const conta = await contaComSegundoFator(user.email)
+            if (conta && !(await codigoDoSegundoFatorValido(conta, code))) {
+                return res.status(401).json({ status: 'error', message: 'Código inválido' })
+            }
+
+            await dbPromise.query(
+                'UPDATE users SET totp_secret = NULL, totp_enabled = FALSE, totp_recovery = NULL WHERE email = ?',
+                [user.email]
+            )
+            res.json({ status: 'success' })
+        } catch {
+            res.status(500).json({ status: 'error', message: 'Erro ao desativar a verificação em duas etapas' })
+        }
+    })
+
+    router.get('/my-logins', simpleAuthMiddleware, async (req, res) => {
+        try {
+            const [rows] = await dbPromise.query(
+                `SELECT a.success, a.ip, a.created_at
+                 FROM login_attempts a
+                 INNER JOIN users u ON u.email = a.email
+                 WHERE u.id = ?
+                 ORDER BY a.created_at DESC, a.id DESC
+                 LIMIT 15`,
+                [req.user.id]
+            )
+            res.json({ status: 'success', data: rows })
+        } catch {
+            res.status(500).json({ status: 'error', message: 'Erro ao buscar os acessos' })
+        }
+    })
+
+    const PREFERENCIAS = ['notify_cameras', 'notify_capacity', 'notify_weekly', 'notify_audit']
+
+    router.get('/email-preferences', simpleAuthMiddleware, async (req, res) => {
+        try {
+            const [rows] = await dbPromise.query(
+                `SELECT ${PREFERENCIAS.join(', ')} FROM users WHERE id = ?`,
+                [req.user.id]
+            )
+            if (rows.length === 0) {
+                return res.status(404).json({ status: 'error', message: 'Conta não encontrada' })
+            }
+            res.json({
+                status: 'success',
+                data: Object.fromEntries(PREFERENCIAS.map(p => [p, !!rows[0][p]]))
+            })
+        } catch {
+            res.status(500).json({ status: 'error', message: 'Erro ao buscar as preferências' })
+        }
+    })
+
+    router.put('/email-preferences', simpleAuthMiddleware, async (req, res) => {
+        if (!PREFERENCIAS.every(p => typeof req.body?.[p] === 'boolean')) {
+            return res.status(400).json({ status: 'error', message: 'Preferências inválidas' })
+        }
+
+        try {
+            await dbPromise.query(
+                `UPDATE users SET ${PREFERENCIAS.map(p => `${p} = ?`).join(', ')} WHERE id = ?`,
+                [...PREFERENCIAS.map(p => req.body[p]), req.user.id]
+            )
+            res.json({ status: 'success' })
+        } catch {
+            res.status(500).json({ status: 'error', message: 'Erro ao salvar as preferências' })
         }
     })
 

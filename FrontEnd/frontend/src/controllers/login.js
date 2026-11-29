@@ -4,9 +4,14 @@ const accountModal = document.getElementById('account-modal')
 const accountList = document.getElementById('account-list')
 const accountSearch = document.getElementById('account-search')
 const accountEmpty = document.getElementById('account-empty')
+const twofaModal = document.getElementById('twofa-modal')
+const twofaForm = document.getElementById('twofa-form')
+const twofaCode = document.getElementById('twofa-code')
+const twofaError = document.getElementById('twofa-error')
 
 let currentAccounts = []
 let selectionTokenAtual = null
+let twoFactorTokenAtual = null
 
 function entrarComToken(data) {
     localStorage.setItem('token', data.token)
@@ -39,6 +44,11 @@ form.addEventListener('submit', async (e) => {
 
         if (data.status === 'select_account') {
             mostrarSelecaoDeConta(data)
+            return
+        }
+
+        if (data.status === '2fa_required') {
+            pedirSegundoFator(data.twoFactorToken)
             return
         }
 
@@ -101,6 +111,12 @@ async function escolherConta(selectionToken, accountId) {
             return
         }
 
+        if (data.status === '2fa_required') {
+            accountModal.style.display = 'none'
+            pedirSegundoFator(data.twoFactorToken)
+            return
+        }
+
         entrarComToken(data)
     } catch (err) {
         accountModal.style.display = 'none'
@@ -108,3 +124,43 @@ async function escolherConta(selectionToken, accountId) {
         errorMessage.style.display = 'block'
     }
 }
+
+function pedirSegundoFator(token) {
+    twoFactorTokenAtual = token
+    twofaCode.value = ''
+    twofaError.style.display = 'none'
+    twofaModal.style.display = 'flex'
+    setTimeout(() => twofaCode.focus(), 50)
+}
+
+twofaForm.addEventListener('submit', async (e) => {
+    e.preventDefault()
+    twofaError.style.display = 'none'
+
+    try {
+        const res = await fetch('http://localhost:3000/api/auth/login/2fa', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ twoFactorToken: twoFactorTokenAtual, code: twofaCode.value })
+        })
+
+        const data = await res.json()
+
+        if (!res.ok) {
+            twofaError.textContent = data.message || 'Código inválido'
+            twofaError.style.display = 'block'
+            twofaCode.select()
+            return
+        }
+
+        entrarComToken(data)
+    } catch (err) {
+        twofaError.textContent = 'Erro ao conectar com o servidor'
+        twofaError.style.display = 'block'
+    }
+})
+
+document.getElementById('twofa-cancel').addEventListener('click', () => {
+    twofaModal.style.display = 'none'
+    twoFactorTokenAtual = null
+})

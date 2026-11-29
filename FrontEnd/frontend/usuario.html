@@ -22,9 +22,13 @@
             font-family: 'Montserrat', sans-serif;
             background-color: var(--cor-fundo);
             display: flex;
+            flex-direction: column;
             justify-content: center;
             align-items: center;
-            height: 100vh;
+            gap: 20px;
+            min-height: 100vh;
+            padding: 20px 16px;
+            box-sizing: border-box;
             margin: 0;
         }
         .container {
@@ -90,6 +94,13 @@
         }
         .btn-logout:hover { opacity: 0.9; }
         #message { margin-top: 15px; text-align: center; font-size: 0.9em; }
+
+        .preferencia { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 14px; font-weight: normal; cursor: pointer; }
+        .preferencia input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--cor-azul-snef); flex-shrink: 0; }
+        .preferencia strong { display: block; font-size: 0.95em; }
+        .preferencia small { color: #777; }
+        .nota { font-size: 0.8em; color: #777; margin: -8px 0 16px; text-align: center; }
+        #prefs-message { margin-top: 12px; text-align: center; font-size: 0.9em; }
     </style>
 </head>
 <body>
@@ -114,6 +125,31 @@
     <a href="index.html" class="btn-back"><i class="fa-solid fa-house"></i> Voltar para Home</a>
     <button id="btn-logout" class="btn-logout"><i class="fa-solid fa-right-from-bracket"></i> Sair</button>
     <div id="message"></div>
+</div>
+
+<div class="container">
+    <h2><i class="fa-solid fa-envelope"></i> Avisos por e-mail</h2>
+    <p class="nota">Valem para os avisos que o seu cargo recebe. E-mails de segurança continuam sempre ativos.</p>
+    <form id="prefs-form">
+        <label class="preferencia">
+            <input type="checkbox" id="notify_cameras">
+            <span><strong>Câmera sem sinal</strong><small>Quando uma câmera para de enviar dados</small></span>
+        </label>
+        <label class="preferencia">
+            <input type="checkbox" id="notify_capacity">
+            <span><strong>Superlotação</strong><small>Quando o limite de pessoas é ultrapassado</small></span>
+        </label>
+        <label class="preferencia">
+            <input type="checkbox" id="notify_weekly">
+            <span><strong>Relatórios semanais</strong><small>Movimento e atividade das câmeras</small></span>
+        </label>
+        <label class="preferencia">
+            <input type="checkbox" id="notify_audit">
+            <span><strong>Resumo de auditoria</strong><small>Mudanças de acesso do dia</small></span>
+        </label>
+        <button type="submit" class="btn-save">Salvar preferências</button>
+    </form>
+    <div id="prefs-message"></div>
 </div>
 
 <script type="module" src="./src/controllers/usuario.js"></script>

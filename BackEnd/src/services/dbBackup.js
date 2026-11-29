@@ -46,8 +46,8 @@ async function gerarDump(dbPromise) {
     const [tabelas] = await dbPromise.query('SHOW TABLES')
     const nomeColuna = Object.keys(tabelas[0])[0]
 
-    const [[{ mode }]] = await dbPromise.query('SELECT @@sql_mode AS mode')
-    let sql = `-- Backup SNEF gerado em ${new Date().toISOString()}\nSET FOREIGN_KEY_CHECKS=0;\nSET SESSION sql_mode='${mode}';\n\n`
+    const [[{ mode, fuso }]] = await dbPromise.query('SELECT @@sql_mode AS mode, @@session.time_zone AS fuso')
+    let sql = `-- Backup SNEF gerado em ${new Date().toISOString()}\nSET FOREIGN_KEY_CHECKS=0;\nSET SESSION sql_mode='${mode}';\nSET SESSION time_zone='${fuso}';\n\n`
 
     for (const row of tabelas) {
         const tabela = row[nomeColuna]

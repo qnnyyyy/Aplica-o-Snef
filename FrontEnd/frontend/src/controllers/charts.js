@@ -1,5 +1,5 @@
 const API_BASE_URL = '/api';
-let lineChart, barChart;
+let lineChart, barChart, compareChart;
 let lastFetchedData = [];
 
 let allZones = [];
@@ -11,7 +11,19 @@ const elements = {
     zone: document.getElementById('zone-select'),
     camera: document.getElementById('camera-select'),
     btnUpdate: document.getElementById('btn-update'),
-    rankType: document.getElementById('rank-type')
+    rankType: document.getElementById('rank-type'),
+    cmpDate: document.getElementById('cmp-date'),
+    cmpMode: document.getElementById('cmp-mode'),
+    btnCompare: document.getElementById('btn-compare'),
+    cmpTotalCurrent: document.getElementById('cmp-total-current'),
+    cmpTotalPrevious: document.getElementById('cmp-total-previous'),
+    cmpLabelCurrent: document.getElementById('cmp-label-current'),
+    cmpLabelPrevious: document.getElementById('cmp-label-previous'),
+    cmpVariation: document.getElementById('cmp-variation'),
+    cmpPeak: document.getElementById('cmp-peak'),
+    peakHours: document.getElementById('peak-hours'),
+    heatWeeks: document.getElementById('heat-weeks'),
+    heatGrid: document.getElementById('heat-grid')
 };
 
 async function fetchChartData() {
@@ -172,12 +184,164 @@ elements.rankType.addEventListener('change', () => {
     if (lastFetchedData.length > 0) renderCharts(lastFetchedData);
 });
 
+function formatarDia(iso) {
+    const [ano, mes, dia] = iso.split('-');
+    return `${dia}/${mes}/${ano}`;
+}
+
+function formatarHora(hora) {
+    return `${String(hora).padStart(2, '0')}h`;
+}
+
+function renderizarComparativo(data) {
+    const { current, previous, variation, mode } = data;
+
+    elements.cmpLabelCurrent.textContent = formatarDia(current.date);
+    elements.cmpLabelPrevious.textContent = `${formatarDia(previous.date)} (${mode === 'week' ? 'semana passada' : 'dia anterior'})`;
+    elements.cmpTotalCurrent.textContent = current.total.toLocaleString('pt-BR');
+    elements.cmpTotalPrevious.textContent = previous.total.toLocaleString('pt-BR');
+
+    elements.cmpVariation.className = '';
+    if (variation === null) {
+        elements.cmpVariation.textContent = '-';
+    } else {
+        elements.cmpVariation.textContent = `${variation > 0 ? '+' : ''}${variation.toFixed(1).replace('.', ',')}%`;
+        elements.cmpVariation.className = variation >= 0 ? 'up' : 'down';
+    }
+
+    elements.cmpPeak.textContent = current.peak_hour === null
+        ? '-'
+        : `${formatarHora(current.peak_hour)} às ${formatarHora(current.peak_hour + 1)}`;
+
+    elements.peakHours.innerHTML = current.top_hours.length
+        ? current.top_hours.map(h => `<li><span>${formatarHora(h.hora)} às ${formatarHora(h.hora + 1)}</span><strong>${h.valor.toLocaleString('pt-BR')} pessoas</strong></li>`).join('')
+        : '<li class="peak-empty" style="background:none">Sem movimento registrado nesse dia.</li>';
+
+    if (compareChart) compareChart.destroy();
+
+    const movimento = (dia) => dia.entradas.map((v, i) => v + dia.saidas[i]);
+    const ctx = document.getElementById('compareChart').getContext('2d');
+
+    compareChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: Array.from({ length: 24 }, (_, i) => `${i}h`),
+            datasets: [
+                {
+                    label: formatarDia(current.date),
+                    data: movimento(current),
+                    borderColor: '#368D6D',
+                    backgroundColor: '#368D6D22',
+                    fill: true,
+                    tension: 0.4,
+                    pointRadius: 3
+                },
+                {
+                    label: formatarDia(previous.date),
+                    data: movimento(previous),
+                    borderColor: '#8a97a0',
+                    borderDash: [6, 4],
+                    fill: false,
+                    tension: 0.4,
+                    pointRadius: 2
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { position: 'top' },
+                tooltip: { mode: 'index', intersect: false }
+            },
+            scales: {
+                y: { beginAtZero: true, grid: { color: '#eee' }, title: { display: true, text: 'Pessoas (entradas + saídas)' } },
+                x: { grid: { display: false } }
+            }
+        }
+    });
+}
+
+async function carregarComparativo() {
+    if (!elements.cmpDate.value) return;
+
+    const params = new URLSearchParams({
+        date: elements.cmpDate.value,
+        mode: elements.cmpMode.value,
+        zone: elements.zone.value,
+        camera: elements.camera.value
+    });
+
+    try {
+        const response = await fetch(`${API_BASE_URL}/analytics/compare?${params}`, {
+            headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        });
+        const result = await response.json();
+
+        if (result.status === 'success') renderizarComparativo(result.data);
+    } catch (err) {
+        console.error('Erro ao carregar comparativo:', err);
+    }
+}
+
+elements.btnCompare.addEventListener('click', carregarComparativo);
+
+const DIAS_DA_SEMANA = [
+    { nome: 'Seg', indice: 1 },
+    { nome: 'Ter', indice: 2 },
+    { nome: 'Qua', indice: 3 },
+    { nome: 'Qui', indice: 4 },
+    { nome: 'Sex', indice: 5 },
+    { nome: 'Sáb', indice: 6 },
+    { nome: 'Dom', indice: 0 }
+];
+
+function renderizarMapaDeCalor({ matrix, max }) {
+    const horas = Array.from({ length: 24 }, (_, i) => `<div class="heat-hour">${i}h</div>`).join('');
+
+    const linhas = DIAS_DA_SEMANA.map(dia => {
+        const celulas = matrix[dia.indice].map((valor, hora) => {
+            const forca = max ? valor / max : 0;
+            const fundo = valor ? `rgba(54, 141, 109, ${0.12 + forca * 0.88})` : '#eef2f1';
+            const texto = forca > 0.5 ? '#fff' : '#333';
+            return `<div style="background:${fundo};color:${texto}" title="${dia.nome} ${hora}h: ${valor} pessoas em média">${valor || ''}</div>`;
+        }).join('');
+
+        return `<div class="heat-day">${dia.nome}</div>${celulas}`;
+    }).join('');
+
+    elements.heatGrid.innerHTML = `<div></div>${horas}${linhas}`;
+}
+
+async function carregarMapaDeCalor() {
+    const params = new URLSearchParams({
+        weeks: elements.heatWeeks.value,
+        zone: elements.zone.value,
+        camera: elements.camera.value
+    });
+
+    try {
+        const response = await fetch(`${API_BASE_URL}/analytics/heatmap?${params}`, {
+            headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        });
+        const result = await response.json();
+
+        if (result.status === 'success') renderizarMapaDeCalor(result.data);
+    } catch (err) {
+        console.error('Erro ao carregar mapa de calor:', err);
+    }
+}
+
+elements.heatWeeks.addEventListener('change', carregarMapaDeCalor);
+elements.btnUpdate.addEventListener('click', carregarMapaDeCalor);
+
 elements.zone.addEventListener('change', updateCameraDropdown);
 
 async function init() {
     const hoje = new Date().toISOString().split('T')[0];
     elements.dateStart.value = hoje;
     elements.dateEnd.value = hoje;
+    elements.cmpDate.value = hoje;
 
     try {
         const resp = await fetch(`${API_BASE_URL}/reports/filters`, {
@@ -197,6 +361,8 @@ async function init() {
 
     const data = await fetchChartData();
     renderCharts(data);
+    carregarComparativo();
+    carregarMapaDeCalor();
 }
 
 init();

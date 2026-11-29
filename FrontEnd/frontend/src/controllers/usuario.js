@@ -73,3 +73,49 @@ userForm.addEventListener('submit', async (e) => {
 })
 
 document.addEventListener('DOMContentLoaded', carregarDadosUsuario)
+
+const prefsForm = document.getElementById('prefs-form')
+const prefsMessage = document.getElementById('prefs-message')
+const PREFERENCIAS = ['notify_cameras', 'notify_capacity', 'notify_weekly', 'notify_audit']
+
+function mostrarAvisoDePreferencias(texto, ok) {
+    prefsMessage.textContent = texto
+    prefsMessage.style.color = ok ? '#1e7d34' : '#b3261e'
+}
+
+async function chamarPreferencias(opcoes = {}) {
+    const response = await fetch(`${API_BASE_URL}/email-preferences`, {
+        ...opcoes,
+        headers: {
+            'Authorization': `Bearer ${localStorage.getItem('token')}`,
+            'Content-Type': 'application/json'
+        }
+    })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.message)
+    return result
+}
+
+async function carregarPreferencias() {
+    try {
+        const result = await chamarPreferencias()
+        PREFERENCIAS.forEach(p => { document.getElementById(p).checked = result.data[p] })
+    } catch {
+        mostrarAvisoDePreferencias('Não foi possível carregar as preferências.', false)
+    }
+}
+
+prefsForm.addEventListener('submit', async (e) => {
+    e.preventDefault()
+
+    const corpo = Object.fromEntries(PREFERENCIAS.map(p => [p, document.getElementById(p).checked]))
+
+    try {
+        await chamarPreferencias({ method: 'PUT', body: JSON.stringify(corpo) })
+        mostrarAvisoDePreferencias('Preferências salvas.', true)
+    } catch {
+        mostrarAvisoDePreferencias('Erro ao salvar as preferências.', false)
+    }
+})
+
+carregarPreferencias()

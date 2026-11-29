@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SNEF - Auditoria</title>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script>
+        (function() {
+            if (!localStorage.getItem('token')) window.location.href = 'login.html';
+            if (!['admin', 'dono'].includes((localStorage.getItem('role') || '').toLowerCase())) window.location.href = 'index.html';
+        })();
+    </script>
+    <style>
+        :root {
+            --cor-fundo-principal: #F4F7F9;
+            --cor-texto-principal: #333333;
+            --cor-azul-snef: #368D6D;
+            --cor-borda-detalhe: #E0E0E0;
+            --cor-card-fundo: #FFFFFF;
+            --cor-destaque-shadow: rgba(0, 0, 0, 0.1);
+            --cor-botao-hover: #286B52;
+            --cor-logout: #D9534F;
+        }
+
+        body {
+            font-family: 'Montserrat', sans-serif;
+            background-color: var(--cor-fundo-principal);
+            color: var(--cor-texto-principal);
+            margin: 0;
+            padding: 15px;
+        }
+
+        #header-snef {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin: 0 auto 25px;
+            border-bottom: 2px solid var(--cor-borda-detalhe);
+            padding-bottom: 15px;
+            max-width: 1200px;
+            position: relative;
+        }
+
+        #header-snef h1 {
+            font-size: 1.6em;
+            color: var(--cor-azul-snef);
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin: 0;
+            font-weight: 700;
+        }
+
+        .animated-button, .btn-logout {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 8px 16px;
+            color: #FFFFFF;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-family: 'Montserrat', sans-serif;
+            font-weight: 500;
+            font-size: 0.95em;
+            transition: all 0.3s ease;
+        }
+
+        .animated-button { background-color: var(--cor-azul-snef); box-shadow: 0 2px 5px var(--cor-destaque-shadow); }
+        .animated-button:hover { background-color: var(--cor-botao-hover); transform: translateY(-1px); }
+        .btn-logout { background-color: var(--cor-logout); font-weight: 600; }
+        .btn-logout:hover { opacity: 0.9; transform: translateY(-1px); }
+
+        .container { max-width: 1200px; margin: 0 auto; display: grid; gap: 20px; }
+
+        .card {
+            background: var(--cor-card-fundo);
+            padding: 20px;
+            border-radius: 6px;
+            border: 1px solid var(--cor-borda-detalhe);
+            box-shadow: 0 4px 15px var(--cor-destaque-shadow);
+        }
+
+        .card h2 {
+            color: var(--cor-azul-snef);
+            margin-top: 0;
+            border-bottom: 1px solid var(--cor-borda-detalhe);
+            padding-bottom: 10px;
+            font-size: 1.4em;
+        }
+
+        .filters {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 12px;
+            align-items: end;
+        }
+
+        .filters label { font-weight: 600; font-size: 0.8em; display: block; margin-bottom: 4px; color: #555; }
+
+        .filters input, .filters select {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid var(--cor-borda-detalhe);
+            border-radius: 4px;
+            font-family: 'Montserrat', sans-serif;
+            font-size: 0.9em;
+            box-sizing: border-box;
+        }
+
+        .table-wrap { overflow-x: auto; margin-top: 18px; }
+
+        table { width: 100%; border-collapse: collapse; font-size: 0.9em; }
+        th { text-align: left; padding: 12px; background: #F1F4F6; border-bottom: 2px solid var(--cor-azul-snef); color: #555; white-space: nowrap; }
+        td { padding: 12px; border-bottom: 1px solid #eee; vertical-align: top; }
+        tr:hover td { background: #fafbfc; }
+
+        .badge {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-size: 0.8em;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .badge.invite { background: #e3f2fd; color: #1565c0; }
+        .badge.role_change { background: #fff3e0; color: #e65100; }
+        .badge.remove { background: #fdecea; color: #b3261e; }
+        .badge.registration_approved { background: #e6f4ea; color: #1e7d34; }
+        .badge.registration_rejected { background: #f3e5f5; color: #6a1b9a; }
+
+        #result-info { font-size: 0.85em; color: #777; margin-top: 12px; }
+
+        @media (min-width: 768px) {
+            body { padding: 20px; }
+            #header-snef h1 { position: absolute; left: 50%; transform: translateX(-50%); font-size: 2.2em; }
+        }
+    </style>
+</head>
+<body>
+
+<header id="header-snef">
+    <a href="index.html" style="text-decoration:none"><button class="animated-button"><i class="fa-solid fa-house"></i> Home</button></a>
+    <h1>SNEF</h1>
+    <button id="btn-logout" class="btn-logout"><i class="fa-solid fa-right-from-bracket"></i> Sair</button>
+</header>
+
+<div class="container">
+    <div class="card">
+        <h2><i class="fa-solid fa-clipboard-list"></i> Auditoria de ações</h2>
+        <p style="font-size:0.88em;color:#666;margin-top:-6px">Histórico de quem convidou, aprovou, removeu ou mudou a permissão de alguém nesta estação.</p>
+
+        <form class="filters" id="filter-form">
+            <div>
+                <label for="date-start">De</label>
+                <input type="date" id="date-start">
+            </div>
+            <div>
+                <label for="date-end">Até</label>
+                <input type="date" id="date-end">
+            </div>
+            <div>
+                <label for="action">Ação</label>
+                <select id="action">
+                    <option value="">Todas</option>
+                    <option value="invite">Convite enviado</option>
+                    <option value="role_change">Permissão alterada</option>
+                    <option value="remove">Acesso removido</option>
+                    <option value="registration_approved">Cadastro aprovado</option>
+                    <option value="registration_rejected">Cadastro rejeitado</option>
+                </select>
+            </div>
+            <div>
+                <label for="search">Buscar por e-mail ou detalhe</label>
+                <input type="text" id="search" placeholder="Ex: maria@">
+            </div>
+            <button type="submit" class="animated-button"><i class="fa-solid fa-magnifying-glass"></i> Filtrar</button>
+        </form>
+
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Data e hora</th>
+                        <th>Quem fez</th>
+                        <th>Ação</th>
+                        <th>Pessoa afetada</th>
+                        <th>Detalhes</th>
+                    </tr>
+                </thead>
+                <tbody id="audit-tbody"></tbody>
+            </table>
+        </div>
+        <p id="result-info"></p>
+    </div>
+</div>
+
+<script type="module" src="./src/controllers/auditoria.js"></script>
+<script>
+    document.getElementById('btn-logout').addEventListener('click', () => {
+        localStorage.clear();
+        window.location.href = 'login.html';
+    });
+</script>
+</body>
+</html>

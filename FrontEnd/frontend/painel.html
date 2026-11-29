@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SNEF - Modo Painel</title>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script>
+        (function() {
+            if (!localStorage.getItem('token')) window.location.href = 'login.html';
+        })();
+    </script>
+    <style>
+        :root {
+            --fundo: #0E1F19;
+            --cartao: #173128;
+            --borda: #24493B;
+            --texto: #EEF6F2;
+            --suave: #9DBBAE;
+            --verde: #4FD197;
+            --amarelo: #F2C14E;
+            --vermelho: #FF7A70;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: var(--fundo);
+            color: var(--texto);
+            font-family: 'Montserrat', sans-serif;
+            display: flex;
+            flex-direction: column;
+            padding: 2vh 2vw;
+            gap: 2vh;
+        }
+
+        header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+        header h1 { margin: 0; font-size: clamp(1.2rem, 2.4vw, 2.4rem); }
+        header p { margin: 4px 0 0; color: var(--suave); font-size: clamp(0.8rem, 1vw, 1rem); }
+
+        .relogio { font-size: clamp(1.6rem, 3.4vw, 3.4rem); font-weight: 800; font-variant-numeric: tabular-nums; }
+
+        .botoes { display: flex; gap: 8px; }
+
+        .botoes button, .botoes a {
+            background: var(--cartao);
+            border: 1px solid var(--borda);
+            color: var(--texto);
+            border-radius: 6px;
+            padding: 10px 14px;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 0.9rem;
+            text-decoration: none;
+        }
+
+        .numeros { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 1.5vw; flex: 1; }
+
+        .cartao {
+            background: var(--cartao);
+            border: 1px solid var(--borda);
+            border-radius: 12px;
+            padding: 2vh 2vw;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .rotulo { color: var(--suave); text-transform: uppercase; letter-spacing: 1.5px; font-size: clamp(0.8rem, 1.2vw, 1.2rem); font-weight: 600; }
+        .valor { font-size: clamp(3rem, 8vw, 9rem); font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+        .valor.entrada { color: var(--verde); }
+        .valor.saida { color: var(--vermelho); }
+
+        .barra { height: 16px; background: var(--fundo); border-radius: 8px; overflow: hidden; margin-top: 1.5vh; }
+        .barra div { height: 100%; width: 0; background: var(--verde); transition: width 0.6s, background 0.6s; }
+        #lotacao-texto { margin-top: 8px; color: var(--suave); font-size: clamp(0.85rem, 1.1vw, 1.1rem); }
+
+        .cameras h2 { margin: 0 0 1.5vh; font-size: clamp(1rem, 1.5vw, 1.5rem); }
+        #lista-cameras { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+
+        .camera {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            background: var(--fundo);
+            border: 1px solid var(--borda);
+            border-radius: 8px;
+            padding: 14px 16px;
+            font-size: clamp(0.9rem, 1.1vw, 1.1rem);
+        }
+
+        .camera span:last-child { font-weight: 800; white-space: nowrap; }
+        .camera.online span:last-child { color: var(--verde); }
+        .camera.offline { border-color: var(--vermelho); }
+        .camera.offline span:last-child { color: var(--vermelho); }
+
+        #aviso { color: var(--amarelo); min-height: 1.2em; font-size: 0.9rem; }
+
+        @media (max-width: 800px) {
+            .numeros { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <div>
+        <h1 id="nome-estacao">SNEF</h1>
+        <p id="atualizado">Carregando...</p>
+    </div>
+    <div class="relogio" id="relogio">--:--</div>
+    <div class="botoes">
+        <button id="btn-tela-cheia"><i class="fa-solid fa-expand"></i> Tela cheia</button>
+        <a href="index.html"><i class="fa-solid fa-house"></i> Sair do painel</a>
+    </div>
+</header>
+
+<div class="numeros">
+    <div class="cartao">
+        <div class="rotulo">Pessoas no local agora</div>
+        <div class="valor" id="agora">-</div>
+        <div class="barra" id="barra" hidden><div id="barra-preenchida"></div></div>
+        <div id="lotacao-texto"></div>
+    </div>
+    <div class="cartao">
+        <div class="rotulo">Entradas hoje</div>
+        <div class="valor entrada" id="entradas">-</div>
+    </div>
+    <div class="cartao">
+        <div class="rotulo">Saídas hoje</div>
+        <div class="valor saida" id="saidas">-</div>
+    </div>
+</div>
+
+<div class="cartao cameras">
+    <h2 id="titulo-cameras">Câmeras</h2>
+    <div id="lista-cameras"></div>
+</div>
+
+<div id="aviso"></div>
+
+<script type="module" src="./src/controllers/painel.js"></script>
+</body>
+</html>

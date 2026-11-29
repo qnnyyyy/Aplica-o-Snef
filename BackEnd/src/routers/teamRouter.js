@@ -57,9 +57,36 @@ module.exports = (dbPromise) => {
 
     router.get('/audit-log', simpleAuthMiddleware, adminMiddleware, async (req, res) => {
         try {
+            const { dateStart, dateEnd, action, q } = req.query
+            const limit = Math.min(Math.max(parseInt(req.query.limit) || 100, 1), 500)
+
+            const condicoes = ['tenant_id = ?']
+            const params = [req.tenantId]
+
+            if (dateStart) {
+                condicoes.push('created_at >= ?')
+                params.push(`${dateStart} 00:00:00`)
+            }
+            if (dateEnd) {
+                condicoes.push('created_at <= ?')
+                params.push(`${dateEnd} 23:59:59`)
+            }
+            if (action) {
+                condicoes.push('action = ?')
+                params.push(action)
+            }
+            if (q) {
+                condicoes.push('(actor_email LIKE ? OR target_email LIKE ? OR details LIKE ?)')
+                params.push(`%${q}%`, `%${q}%`, `%${q}%`)
+            }
+
             const [rows] = await dbPromise.query(
-                'SELECT actor_email, action, target_email, details, created_at FROM audit_log WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 100',
-                [req.tenantId]
+                `SELECT actor_email, action, target_email, details, created_at
+                 FROM audit_log
+                 WHERE ${condicoes.join(' AND ')}
+                 ORDER BY created_at DESC
+                 LIMIT ${limit}`,
+                params
             )
             res.json({ status: 'success', data: rows })
         } catch (err) {

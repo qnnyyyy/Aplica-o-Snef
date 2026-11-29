@@ -42,7 +42,7 @@ async function verificarCamerasOffline(dbPromise) {
 
     for (const [tenantId, cameras] of porTenant) {
         const [admins] = await dbPromise.query(
-            "SELECT email, name FROM users WHERE tenant_id = ? AND role IN ('ADMIN', 'DONO') AND active = TRUE",
+            "SELECT email, name FROM users WHERE tenant_id = ? AND role IN ('ADMIN', 'DONO') AND active = TRUE AND notify_cameras = TRUE",
             [tenantId]
         )
 
@@ -95,7 +95,7 @@ async function verificarSuperlotacao(dbPromise) {
         if (emCooldown) continue
 
         const [admins] = await dbPromise.query(
-            "SELECT email, name FROM users WHERE tenant_id = ? AND role IN ('ADMIN', 'DONO') AND active = TRUE",
+            "SELECT email, name FROM users WHERE tenant_id = ? AND role IN ('ADMIN', 'DONO') AND active = TRUE AND notify_capacity = TRUE",
             [tenant.id]
         )
 

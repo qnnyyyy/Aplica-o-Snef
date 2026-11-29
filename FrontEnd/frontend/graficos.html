@@ -147,6 +147,91 @@
             .filter-bar { grid-template-columns: repeat(6, 1fr); } 
         }
 
+        .compare-section {
+            max-width: 1400px;
+            margin: 20px auto 0;
+            background: var(--cor-card);
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+        }
+
+        .compare-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 18px;
+        }
+
+        .compare-head h2 { margin: 0; font-size: 1.15em; color: var(--cor-snef); }
+        .compare-head p { margin: 4px 0 0; font-size: 0.8em; color: #777; }
+
+        .compare-controls { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; font-size: 0.85em; }
+        .compare-controls label { display: flex; flex-direction: column; gap: 5px; }
+
+        .compare-controls input, .compare-controls select {
+            padding: 9px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-family: 'Montserrat', sans-serif;
+            font-size: 14px;
+        }
+
+        .compare-kpis {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+
+        .compare-kpi { border: 1px solid #e6eaed; border-radius: 6px; padding: 14px 16px; }
+        .compare-kpi span { display: block; font-size: 0.75em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: #777; }
+        .compare-kpi strong { display: block; font-size: 1.6em; margin-top: 4px; }
+        .compare-kpi strong.up { color: var(--cor-snef); }
+        .compare-kpi strong.down { color: var(--cor-saida); }
+
+        .compare-body { display: grid; grid-template-columns: 1fr; gap: 20px; }
+        .compare-chart { position: relative; height: 320px; }
+
+        .peak-list h3 { margin: 0 0 10px; font-size: 0.95em; color: #555; }
+        .peak-list ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+
+        .peak-list li {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 14px;
+            border-radius: 6px;
+            background: #F1F8F5;
+            font-size: 0.9em;
+        }
+
+        .peak-list li:first-child { background: var(--cor-snef); color: #fff; }
+        .peak-list li strong { font-size: 1.05em; }
+        .peak-empty { color: #999; font-size: 0.88em; }
+
+        @media (min-width: 1024px) {
+            .compare-body { grid-template-columns: 1fr 280px; }
+        }
+
+        .heat-wrap { overflow-x: auto; }
+
+        .heat-grid {
+            display: grid;
+            grid-template-columns: 70px repeat(24, minmax(26px, 1fr));
+            gap: 3px;
+            min-width: 760px;
+            font-size: 0.72em;
+        }
+
+        .heat-grid div { display: flex; align-items: center; justify-content: center; border-radius: 3px; min-height: 30px; }
+        .heat-day { justify-content: flex-start !important; font-weight: 600; color: #555; }
+        .heat-hour { color: #888; min-height: 18px !important; }
+        .heat-legend { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 0.78em; color: #777; }
+        .heat-legend span.escala { width: 140px; height: 10px; border-radius: 5px; background: linear-gradient(90deg, #eef2f1, #368D6D); }
+
         @media (max-width: 480px) {
             .filter-bar { grid-template-columns: 1fr 1fr; } 
             #btn-update { grid-column: span 2; } 
@@ -209,6 +294,62 @@
             <canvas id="barChart"></canvas>
         </div>
     </div>
+</div>
+
+<div class="compare-section">
+    <div class="compare-head">
+        <div>
+            <h2>Comparativo e horários de pico</h2>
+            <p>Usa os filtros de Zona e Câmera acima.</p>
+        </div>
+        <div class="compare-controls">
+            <label>Dia analisado
+                <input type="date" id="cmp-date">
+            </label>
+            <label>Comparar com
+                <select id="cmp-mode">
+                    <option value="week">Mesmo dia da semana passada</option>
+                    <option value="day">Dia anterior</option>
+                </select>
+            </label>
+            <button id="btn-compare" class="btn">COMPARAR</button>
+        </div>
+    </div>
+
+    <div class="compare-kpis">
+        <div class="compare-kpi"><span id="cmp-label-current">Dia analisado</span><strong id="cmp-total-current">-</strong></div>
+        <div class="compare-kpi"><span id="cmp-label-previous">Comparado</span><strong id="cmp-total-previous">-</strong></div>
+        <div class="compare-kpi"><span>Variação</span><strong id="cmp-variation">-</strong></div>
+        <div class="compare-kpi"><span>Horário de pico</span><strong id="cmp-peak">-</strong></div>
+    </div>
+
+    <div class="compare-body">
+        <div class="compare-chart"><canvas id="compareChart"></canvas></div>
+        <div class="peak-list">
+            <h3>Horários mais movimentados</h3>
+            <ol id="peak-hours"></ol>
+        </div>
+    </div>
+</div>
+
+<div class="compare-section">
+    <div class="compare-head">
+        <div>
+            <h2>Mapa de calor da semana</h2>
+            <p>Média de pessoas (entradas + saídas) por dia da semana e hora. Não conta o dia de hoje.</p>
+        </div>
+        <div class="compare-controls">
+            <label>Período
+                <select id="heat-weeks">
+                    <option value="1">Última semana</option>
+                    <option value="4" selected>Últimas 4 semanas</option>
+                    <option value="12">Últimas 12 semanas</option>
+                </select>
+            </label>
+        </div>
+    </div>
+    <div class="heat-wrap"><div id="heat-grid" class="heat-grid"></div></div>
+    <div class="heat-legend">Menos movimento <span class="escala"></span> Mais movimento</div>
 </div>
 
 <script type="module" src="./src/controllers/charts.js"></script>

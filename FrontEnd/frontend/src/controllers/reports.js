@@ -11,6 +11,7 @@ const elements = {
     exportToolbar: document.getElementById('export-toolbar'),
     btnExport: document.getElementById('btn-export-full-report'),
     btnExportSelected: document.getElementById('btn-export-selected'),
+    btnExportPdf: document.getElementById('btn-export-pdf'),
     selectedCount: document.getElementById('selected-count'),
     checkAll: document.getElementById('check-all'),
     loading: document.getElementById('loading-message')
@@ -214,6 +215,84 @@ elements.btnExportSelected.addEventListener('click', () => {
     const linhas = [...selectedRows].sort((a, b) => a - b).map(i => mapearLinha(currentReportData[i]));
     exportarExcel(linhas, 'Selecionados');
 });
+
+function descreverFiltros() {
+    const dataInicio = document.getElementById('date-start').value;
+    const dataFim = document.getElementById('date-end').value;
+    const horaInicio = document.getElementById('time-start').value;
+    const horaFim = document.getElementById('time-end').value;
+    const formatar = (iso) => iso ? iso.split('-').reverse().join('/') : '';
+
+    let periodo = 'Todo o período';
+    if (dataInicio || dataFim) {
+        periodo = `${formatar(dataInicio) || 'início'}${horaInicio ? ' ' + horaInicio : ''} a ${formatar(dataFim) || 'hoje'}${horaFim ? ' ' + horaFim : ''}`;
+    }
+
+    const zona = elements.zone.selectedOptions[0]?.textContent || 'Todas as Zonas';
+    const camera = elements.camera.selectedOptions[0]?.textContent || 'Todas as Câmeras';
+
+    return { periodo, zona, camera };
+}
+
+function exportarPdf() {
+    if (!window.jspdf) {
+        alert('Biblioteca de PDF não carregada. Verifique sua conexão e tente novamente.');
+        return;
+    }
+
+    const linhas = selectedRows.size
+        ? [...selectedRows].sort((a, b) => a - b).map(i => mapearLinha(currentReportData[i]))
+        : currentReportData.map(mapearLinha);
+
+    if (!linhas.length) {
+        alert('Nenhum dado para exportar.');
+        return;
+    }
+
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const { periodo, zona, camera } = descreverFiltros();
+    const totalEntradas = linhas.reduce((soma, l) => soma + l.entradas, 0);
+    const totalSaidas = linhas.reduce((soma, l) => soma + l.saidas, 0);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(18);
+    doc.setTextColor(54, 141, 109);
+    doc.text('SNEF', 14, 18);
+
+    doc.setFontSize(13);
+    doc.setTextColor(51, 51, 51);
+    doc.text('Relatório de contagem de pessoas', 14, 26);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9.5);
+    doc.setTextColor(100, 100, 100);
+    doc.text(`Período: ${periodo}`, 14, 33);
+    doc.text(`Zona: ${zona}   |   Câmera: ${camera}`, 14, 38);
+    doc.text(`Gerado em ${new Date().toLocaleString('pt-BR')}`, 14, 43);
+
+    doc.autoTable({
+        startY: 49,
+        head: [['Data/Hora', 'Câmera', 'Serial', 'Zona', { content: 'Entradas', styles: { halign: 'right' } }, { content: 'Saídas', styles: { halign: 'right' } }]],
+        body: linhas.map(l => [l.dataHora, l.camera, l.serial, l.zona, l.entradas, l.saidas]),
+        foot: [['', '', '', 'Total', { content: String(totalEntradas), styles: { halign: 'right' } }, { content: String(totalSaidas), styles: { halign: 'right' } }]],
+        styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2 },
+        headStyles: { fillColor: [54, 141, 109], textColor: 255 },
+        footStyles: { fillColor: [241, 244, 246], textColor: [51, 51, 51], fontStyle: 'bold' },
+        alternateRowStyles: { fillColor: [247, 250, 249] },
+        columnStyles: { 4: { halign: 'right' }, 5: { halign: 'right' } },
+        didDrawPage: () => {
+            const pagina = doc.internal.getNumberOfPages();
+            doc.setFontSize(8);
+            doc.setTextColor(150, 150, 150);
+            doc.text(`Página ${pagina}`, doc.internal.pageSize.getWidth() - 14, doc.internal.pageSize.getHeight() - 8, { align: 'right' });
+        }
+    });
+
+    doc.save(`Relatorio_SNEF_${new Date().toISOString().slice(0, 10)}.pdf`);
+}
+
+elements.btnExportPdf.addEventListener('click', exportarPdf);
 
 async function gerarGraficoBuffer(json) {
     const porCamera = new Map();

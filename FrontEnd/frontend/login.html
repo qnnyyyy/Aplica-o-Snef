@@ -207,6 +207,42 @@
             color: var(--cor-primaria);
             text-transform: uppercase;
         }
+        #twofa-code {
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 12px;
+            border: 1px solid var(--cor-borda);
+            border-radius: 6px;
+            font-family: 'Montserrat', sans-serif;
+            font-size: 1.3em;
+            letter-spacing: 6px;
+            text-align: center;
+            box-sizing: border-box;
+        }
+
+        #twofa-code:focus {
+            outline: none;
+            border-color: var(--cor-primaria);
+        }
+
+        #twofa-error {
+            display: none;
+            color: #D9534F;
+            font-size: 0.85em;
+            text-align: center;
+            margin-bottom: 12px;
+        }
+
+        #twofa-cancel {
+            width: 100%;
+            margin-top: 10px;
+            padding: 10px;
+            background: none;
+            border: none;
+            color: #777;
+            cursor: pointer;
+            font-family: 'Montserrat', sans-serif;
+        }
     </style>
 </head>
 <body>
@@ -250,6 +286,19 @@
             <input type="text" id="account-search" placeholder="Buscar por nome do local...">
             <div id="account-list"></div>
             <p id="account-empty" class="hint" style="display:none">Nenhum local encontrado.</p>
+        </div>
+    </div>
+
+    <div id="twofa-modal" class="modal">
+        <div class="modal-content">
+            <h3>Verificação em duas etapas</h3>
+            <p class="hint">Digite o código de 6 dígitos do aplicativo autenticador, ou um código de recuperação.</p>
+            <form id="twofa-form">
+                <input type="text" id="twofa-code" autocomplete="one-time-code" maxlength="12" required>
+                <div id="twofa-error"></div>
+                <button type="submit" class="btn-login">Confirmar</button>
+                <button type="button" id="twofa-cancel">Cancelar</button>
+            </form>
         </div>
     </div>
 

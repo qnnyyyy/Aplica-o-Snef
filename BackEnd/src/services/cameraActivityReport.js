@@ -26,7 +26,7 @@ async function enviarRelatorioSemanal(dbPromise) {
         if (eventos.length === 0) continue
 
         const [destinatarios] = await dbPromise.query(
-            "SELECT DISTINCT email, name FROM users WHERE tenant_id = ? AND (role IN ('ADMIN', 'DONO') OR is_maintenance = TRUE) AND active = TRUE",
+            "SELECT DISTINCT email, name FROM users WHERE tenant_id = ? AND (role IN ('ADMIN', 'DONO') OR is_maintenance = TRUE) AND active = TRUE AND notify_weekly = TRUE",
             [tenant.id]
         )
 
