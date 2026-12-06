@@ -132,7 +132,90 @@ async function carregarAcessos() {
     }
 }
 
+function mostrarBackup({ last, total, extra }) {
+    document.getElementById('backup-card').hidden = false
+
+    const horas = last ? (Date.now() - new Date(last.date).getTime()) / 3600000 : null
+    const emDia = horas !== null && horas <= 24
+    const pill = document.getElementById('backup-status')
+
+    pill.className = `status-pill ${emDia ? 'on' : 'off'}`
+    pill.innerHTML = emDia
+        ? '<i class="fa-solid fa-circle-check"></i> Em dia'
+        : '<i class="fa-solid fa-triangle-exclamation"></i> Atrasada'
+
+    document.getElementById('backup-data').textContent = last ? new Date(last.date).toLocaleString('pt-BR') : 'Nenhuma'
+    document.getElementById('backup-tamanho').textContent = last ? `${(last.size / 1024).toFixed(0)} KB` : '-'
+    document.getElementById('backup-total').textContent = total
+
+    const aviso = document.getElementById('backup-extra')
+    if (!extra.configured) {
+        aviso.innerHTML = '<i class="fa-solid fa-circle-info"></i> Cópia extra: não configurada. Informe uma pasta em outro disco ou na nuvem para guardar uma segunda cópia.'
+    } else if (extra.last && !extra.last.ok) {
+        aviso.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> Cópia extra em "${extra.folder}": falhou na última vez.`
+    } else {
+        aviso.innerHTML = `<i class="fa-solid fa-circle-check"></i> Cópia extra ativa na pasta "${extra.folder}".`
+    }
+}
+
+async function chamarBackup(metodo = 'GET') {
+    const res = await fetch('/api/system/backups', {
+        method: metodo,
+        headers: { 'Authorization': `Bearer ${token}` }
+    })
+    return { ok: res.ok, dados: await res.json() }
+}
+
+async function carregarBackup() {
+    try {
+        const { ok, dados } = await chamarBackup()
+        if (ok) mostrarBackup(dados.data)
+    } catch {
+        document.getElementById('backup-card').hidden = true
+    }
+}
+
+document.getElementById('btn-baixar').addEventListener('click', async () => {
+    const aviso = document.getElementById('backup-feedback')
+
+    try {
+        const res = await fetch('/api/system/backups/latest', { headers: { 'Authorization': `Bearer ${token}` } })
+        if (!res.ok) throw new Error((await res.json()).message)
+
+        const link = document.createElement('a')
+        link.href = URL.createObjectURL(await res.blob())
+        link.download = (res.headers.get('content-disposition') || '').match(/filename="?([^";]+)"?/)?.[1] || 'backup-snef.sql.gz'
+        link.click()
+        URL.revokeObjectURL(link.href)
+    } catch (err) {
+        aviso.textContent = err.message || 'Não foi possível baixar a cópia.'
+        aviso.className = 'feedback err'
+    }
+})
+
+document.getElementById('btn-backup').addEventListener('click', async (e) => {
+    const botao = e.currentTarget
+    const aviso = document.getElementById('backup-feedback')
+    botao.disabled = true
+    aviso.className = 'feedback'
+
+    try {
+        const { ok, dados } = await chamarBackup('POST')
+        if (!ok) throw new Error(dados.message)
+
+        mostrarBackup(dados.data)
+        aviso.textContent = `Cópia criada e conferida: ${dados.data.tables} tabelas.`
+        aviso.className = 'feedback ok'
+    } catch (err) {
+        aviso.textContent = err.message || 'Erro ao gerar a cópia.'
+        aviso.className = 'feedback err'
+    } finally {
+        botao.disabled = false
+    }
+})
+
 document.addEventListener('DOMContentLoaded', () => {
     carregarStatus()
+    carregarBackup()
     carregarAcessos()
 })

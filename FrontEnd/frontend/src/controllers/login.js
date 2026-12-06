@@ -10,6 +10,11 @@ const twofaCode = document.getElementById('twofa-code')
 const twofaError = document.getElementById('twofa-error')
 
 let currentAccounts = []
+
+if (new URLSearchParams(window.location.search).get('sessao') === 'encerrada') {
+    errorMessage.textContent = 'Sua sessão foi encerrada. Entre novamente.'
+    errorMessage.style.display = 'block'
+}
 let selectionTokenAtual = null
 let twoFactorTokenAtual = null
 
@@ -28,7 +33,7 @@ form.addEventListener('submit', async (e) => {
     const password = document.getElementById('password').value
 
     try {
-        const res = await fetch('http://localhost:3000/api/auth/login', {
+        const res = await fetch('/api/auth/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email, password })
@@ -96,7 +101,7 @@ accountSearch.addEventListener('input', () => {
 
 async function escolherConta(selectionToken, accountId) {
     try {
-        const res = await fetch('http://localhost:3000/api/auth/login/select', {
+        const res = await fetch('/api/auth/login/select', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ selectionToken, accountId })
@@ -138,7 +143,7 @@ twofaForm.addEventListener('submit', async (e) => {
     twofaError.style.display = 'none'
 
     try {
-        const res = await fetch('http://localhost:3000/api/auth/login/2fa', {
+        const res = await fetch('/api/auth/login/2fa', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ twoFactorToken: twoFactorTokenAtual, code: twofaCode.value })

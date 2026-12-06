@@ -5,29 +5,14 @@ const crypto = require('crypto')
 const { authenticator } = require('otplib')
 const QRCode = require('qrcode')
 const adminMiddleware = require('../adminMiddleware')
+const { autenticar } = require('../sessao')
 const { encrypt, decrypt } = require('../utils/cameraCrypto')
 const { transporter, logoAttachment } = require('../utils/mailer')
 const { approveRegistration, rejectRegistration } = require('../services/registrationDecisions')
 
 module.exports = function (dbPromise) {
 
-    const simpleAuthMiddleware = (req, res, next) => {
-        const authHeader = req.headers['authorization']
-        const token = authHeader && authHeader.split(' ')[1]
-
-        if (!token) {
-            return res.status(401).json({ status: 'error', message: 'Token não fornecido.' })
-        }
-
-        try {
-            const verified = jwt.verify(token, process.env.JWT_SECRET)
-            req.user = verified
-            req.tenantId = req.user.tenant_id || 1
-            next()
-        } catch {
-            res.status(403).json({ status: 'error', message: 'Token inválido.' })
-        }
-    }
+    const simpleAuthMiddleware = autenticar
 
     router.get('/me', simpleAuthMiddleware, async (req, res) => {
         try {
@@ -58,7 +43,7 @@ module.exports = function (dbPromise) {
             if (password) {
                 const passwordHash = await bcrypt.hash(password, 10)
                 await dbPromise.query(
-                    'UPDATE users SET password_hash = ? WHERE email = ?',
+                    'UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE email = ?',
                     [passwordHash, userEmail]
                 )
             }
@@ -110,7 +95,7 @@ module.exports = function (dbPromise) {
             )
 
             const token = jwt.sign(
-                { id: result.insertId, email, tenant_id: tenantId, role },
+                { id: result.insertId, email, tenant_id: tenantId, role, tv: 0 },
                 process.env.JWT_SECRET,
                 { expiresIn: '8h' }
             )
@@ -428,7 +413,7 @@ module.exports = function (dbPromise) {
         const role = (user.role || 'viewer').toLowerCase()
 
         const token = jwt.sign(
-            { id: user.id, email: user.email, tenant_id: tenantId, role },
+            { id: user.id, email: user.email, tenant_id: tenantId, role, tv: user.token_version || 0 },
             process.env.JWT_SECRET,
             { expiresIn: '8h' }
         )
@@ -709,12 +694,12 @@ module.exports = function (dbPromise) {
             const user = users[0]
 
             if (!(await bcrypt.compare(password || '', user.password_hash))) {
-                return res.status(401).json({ status: 'error', message: 'Senha incorreta' })
+                return res.status(400).json({ status: 'error', message: 'Senha incorreta' })
             }
 
             const conta = await contaComSegundoFator(user.email)
             if (conta && !(await codigoDoSegundoFatorValido(conta, code))) {
-                return res.status(401).json({ status: 'error', message: 'Código inválido' })
+                return res.status(400).json({ status: 'error', message: 'Código inválido' })
             }
 
             await dbPromise.query(
@@ -777,6 +762,18 @@ module.exports = function (dbPromise) {
             res.json({ status: 'success' })
         } catch {
             res.status(500).json({ status: 'error', message: 'Erro ao salvar as preferências' })
+        }
+    })
+
+    router.post('/logout-all', simpleAuthMiddleware, async (req, res) => {
+        try {
+            await dbPromise.query(
+                'UPDATE users SET token_version = token_version + 1 WHERE email = ?',
+                [req.user.email]
+            )
+            res.json({ status: 'success' })
+        } catch {
+            res.status(500).json({ status: 'error', message: 'Erro ao encerrar as sessões' })
         }
     })
 
@@ -860,7 +857,7 @@ module.exports = function (dbPromise) {
             const passwordHash = await bcrypt.hash(password, 10)
 
             await dbPromise.query(
-                'UPDATE users SET password_hash = ?, reset_token = NULL, reset_token_expires = NULL WHERE email = ?',
+                'UPDATE users SET password_hash = ?, token_version = token_version + 1, reset_token = NULL, reset_token_expires = NULL WHERE email = ?',
                 [passwordHash, users[0].email]
             )
 

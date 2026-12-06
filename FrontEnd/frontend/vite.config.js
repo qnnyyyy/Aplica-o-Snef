@@ -1,4 +1,12 @@
 import { defineConfig } from 'vite'
+import { readdirSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+const paginas = Object.fromEntries(
+  readdirSync(__dirname)
+    .filter(arquivo => arquivo.endsWith('.html'))
+    .map(arquivo => [arquivo.replace('.html', ''), resolve(__dirname, arquivo)])
+)
 
 function startOnHome() {
   return {
@@ -16,6 +24,7 @@ function startOnHome() {
 
 export default defineConfig({
   plugins: [startOnHome()],
+  build: { rollupOptions: { input: paginas } },
   server: {
     proxy: {
       '/api': {

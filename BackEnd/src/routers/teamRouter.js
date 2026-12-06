@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs')
 const jwt = require('jsonwebtoken')
 const crypto = require('crypto')
 const adminMiddleware = require('../adminMiddleware')
+const { autenticar } = require('../sessao')
 const { transporter, logoAttachment } = require('../utils/mailer')
 const { approveRegistration, rejectRegistration } = require('../services/registrationDecisions')
 
@@ -19,23 +20,7 @@ module.exports = (dbPromise) => {
         }
     }
 
-    const simpleAuthMiddleware = (req, res, next) => {
-        const authHeader = req.headers['authorization']
-        const token = authHeader && authHeader.split(' ')[1]
-
-        if (!token) {
-            return res.status(401).json({ status: 'error', message: 'Token não fornecido.' })
-        }
-
-        try {
-            const verified = jwt.verify(token, process.env.JWT_SECRET)
-            req.user = verified
-            req.tenantId = req.user.tenant_id || 1
-            next()
-        } catch {
-            res.status(403).json({ status: 'error', message: 'Token inválido.' })
-        }
-    }
+    const simpleAuthMiddleware = autenticar
 
     router.get('/', simpleAuthMiddleware, adminMiddleware, async (req, res) => {
         try {

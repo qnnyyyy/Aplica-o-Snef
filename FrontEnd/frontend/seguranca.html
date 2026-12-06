@@ -150,6 +150,13 @@
         .logins .ok { color: #1e7d34; font-weight: 700; }
         .logins .falha { color: #b3261e; font-weight: 700; }
 
+        .backup-info { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
+        .backup-info div { background: #f1f6f4; border-radius: 6px; padding: 12px; }
+        .backup-info span { display: block; font-size: 0.72em; font-weight: 700; color: #777; text-transform: uppercase; }
+        .backup-info strong { display: block; margin-top: 4px; font-size: 1.05em; }
+
+        @media (max-width: 480px) { .backup-info { grid-template-columns: 1fr; } }
+
         .step { display: none; }
         .step.active { display: block; }
 
@@ -158,6 +165,7 @@
             #header-snef h1 { position: absolute; left: 50%; transform: translateX(-50%); font-size: 2.2em; }
         }
     </style>
+    <script type="module" src="./src/session.js"></script>
 </head>
 <body>
 
@@ -215,6 +223,23 @@
         </div>
 
         <div id="feedback" class="feedback"></div>
+    </div>
+
+    <div class="card" id="backup-card" hidden>
+        <h2><i class="fa-solid fa-database"></i> Cópia de segurança dos dados</h2>
+        <p class="hint">O sistema salva uma cópia completa todo dia às 3h e também ao ser ligado, se a última tiver mais de 24 horas.</p>
+        <p>Situação: <span id="backup-status" class="status-pill off"></span></p>
+        <div class="backup-info">
+            <div><span>Última cópia</span><strong id="backup-data">-</strong></div>
+            <div><span>Tamanho</span><strong id="backup-tamanho">-</strong></div>
+            <div><span>Cópias guardadas</span><strong id="backup-total">-</strong></div>
+        </div>
+        <p class="hint" id="backup-extra"></p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <button id="btn-backup" class="animated-button"><i class="fa-solid fa-floppy-disk"></i> Fazer cópia agora</button>
+            <button id="btn-baixar" class="animated-button" style="background:#5B6863"><i class="fa-solid fa-download"></i> Baixar a última</button>
+        </div>
+        <div id="backup-feedback" class="feedback"></div>
     </div>
 
     <div class="card">

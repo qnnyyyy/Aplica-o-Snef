@@ -1,32 +1,8 @@
 const express = require('express');
 const router = express.Router();
-const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 
-const simpleAuthMiddleware = (req, res, next) => {
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1];
-
-    if (!token) {
-        return res.status(401).json({ 
-            status: 'error', 
-            message: 'Token não fornecido.' 
-        });
-    }
-
-    try {
-        const verified = jwt.verify(token, process.env.JWT_SECRET);
-        req.user = verified;
-        req.tenantId = req.user.tenant_id || 1;
-        next();
-    } catch (err) {
-        console.error('Erro token:', err.message);
-        res.status(403).json({ 
-            status: 'error', 
-            message: 'Token inválido.' 
-        });
-    }
-};
+const { autenticar: simpleAuthMiddleware } = require('./sessao');
 
 module.exports = (dbPromise) => {
     global.dbPromise = dbPromise;

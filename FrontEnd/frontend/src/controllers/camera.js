@@ -128,3 +128,5 @@ editForm.onsubmit = async (e) => {
 function closeModal() {
     editModal.style.display = 'none'
 }
+
+window.closeModal = closeModal

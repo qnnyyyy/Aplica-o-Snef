@@ -119,3 +119,21 @@ prefsForm.addEventListener('submit', async (e) => {
 })
 
 carregarPreferencias()
+
+document.getElementById('btn-logout-all').addEventListener('click', async () => {
+    if (!confirm('Isso encerra o seu acesso em todos os computadores e celulares, inclusive neste. Continuar?')) return
+
+    try {
+        const response = await fetch(`${API_BASE_URL}/logout-all`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        })
+        if (!response.ok) throw new Error()
+
+        localStorage.clear()
+        window.location.href = 'login.html'
+    } catch {
+        messageEl.textContent = 'Não foi possível encerrar as sessões.'
+        messageEl.style.color = '#b3261e'
+    }
+})

@@ -28,7 +28,7 @@ function escapar(texto) {
 async function buscar(caminho) {
     const res = await fetch(`${API_URL}${caminho}`, { headers: { 'Authorization': `Bearer ${token}` } })
 
-    if (res.status === 401 || res.status === 403) {
+    if (res.status === 401) {
         window.location.href = 'login.html'
     }
 

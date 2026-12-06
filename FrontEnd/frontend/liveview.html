@@ -214,6 +214,7 @@
             .modal-actions { flex-direction: column; }
         }
     </style>
+    <script type="module" src="./src/session.js"></script>
 </head>
 <body>
 
@@ -291,7 +292,7 @@
     </div>
 </div>
 
-<script src="./src/controllers/liveview.js"></script>
+<script type="module" src="./src/controllers/liveview.js"></script>
 <script>
     document.getElementById('btn-logout').addEventListener('click', () => {
         localStorage.clear();

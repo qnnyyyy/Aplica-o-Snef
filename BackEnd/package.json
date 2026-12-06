@@ -5,7 +5,9 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
-    "dev": "nodemon src/server.js"
+    "dev": "nodemon src/server.js",
+    "restaurar": "node scripts/restaurar.js",
+    "producao": "npm --prefix ../FrontEnd/frontend run build && node src/server.js"
   },
   "keywords": [],
   "author": "",

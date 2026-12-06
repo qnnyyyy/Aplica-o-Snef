@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SNEF - Central da Rede</title>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="./src/tema.css">
+    <script type="module" src="./src/session.js"></script>
+    <script>
+        (function() {
+            if (!localStorage.getItem('token')) window.location.href = 'login.html';
+            if (!['admin', 'dono'].includes((localStorage.getItem('role') || '').toLowerCase())) window.location.href = 'index.html';
+        })();
+    </script>
+    <style>
+        .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 15px; }
+        .kpi span { display: block; font-size: 0.75em; font-weight: 700; color: #777; text-transform: uppercase; letter-spacing: 0.5px; }
+        .kpi strong { display: block; font-size: 2.2em; font-weight: 800; margin-top: 4px; }
+        .kpi.alerta strong { color: #b4550f; }
+
+        .estacoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 15px; }
+        .estacao { display: flex; flex-direction: column; gap: 12px; }
+        .estacao.critico { border: 2px solid #D9534F; }
+        .estacao.atencao { border: 2px solid #e0a30b; }
+        .topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+        .topo h3 { margin: 0; font-size: 1.15em; }
+        .topo small { color: #888; }
+        .agora strong { font-size: 2.8em; font-weight: 800; line-height: 1; }
+        .agora span { color: #777; font-size: 0.85em; margin-left: 8px; }
+        .barra { height: 9px; background: #eceff1; border-radius: 5px; overflow: hidden; }
+        .barra div { height: 100%; }
+        .numeros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; font-size: 0.85em; }
+        .numeros div { background: #f1f6f4; border-radius: 6px; padding: 8px; }
+        .numeros span { display: block; color: #777; font-size: 0.8em; }
+        .numeros strong { font-size: 1.15em; }
+        .sobe { color: #1e7d34; }
+        .desce { color: #b3261e; }
+        .linha { width: 100%; height: 46px; }
+        .estacao button { width: 100%; margin-top: auto; }
+        .estacao button:disabled { background: #9bb8ad; cursor: default; transform: none; }
+        .vazio { color: #999; }
+    </style>
+</head>
+<body>
+
+<header id="header-snef">
+    <a href="index.html" style="text-decoration:none"><button class="animated-button"><i class="fa-solid fa-house"></i> Home</button></a>
+    <h1>SNEF</h1>
+    <button id="btn-logout" class="btn-logout"><i class="fa-solid fa-right-from-bracket"></i> Sair</button>
+</header>
+
+<div class="container">
+    <div class="toolbar">
+        <h2><i class="fa-solid fa-network-wired"></i> Central da Rede</h2>
+        <small id="atualizado" class="vazio">Carregando...</small>
+    </div>
+
+    <div class="kpis">
+        <div class="card kpi"><span>Pessoas na rede agora</span><strong id="kpi-agora">-</strong></div>
+        <div class="card kpi"><span>Entradas hoje</span><strong id="kpi-entradas">-</strong></div>
+        <div class="card kpi"><span>Câmeras online</span><strong id="kpi-cameras">-</strong></div>
+        <div class="card kpi" id="card-atencao"><span>Estações pedindo atenção</span><strong id="kpi-atencao">-</strong></div>
+    </div>
+
+    <div class="estacoes" id="estacoes"></div>
+</div>
+
+<script type="module" src="./src/controllers/central.js"></script>
+<script>
+    document.getElementById('btn-logout').addEventListener('click', () => {
+        localStorage.clear();
+        window.location.href = 'login.html';
+    });
+</script>
+</body>
+</html>

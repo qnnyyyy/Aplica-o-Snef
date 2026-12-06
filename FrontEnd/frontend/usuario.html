@@ -93,6 +93,23 @@
             transition: opacity 0.2s;
         }
         .btn-logout:hover { opacity: 0.9; }
+        .btn-logout-all {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            width: 100%;
+            padding: 10px;
+            background: #fff;
+            color: #D9534F;
+            border: 1.5px solid #D9534F;
+            border-radius: 4px;
+            cursor: pointer;
+            font-family: 'Montserrat', sans-serif;
+            font-weight: 600;
+            margin-top: 8px;
+        }
+        .btn-logout-all:hover { background: #fdecea; }
         #message { margin-top: 15px; text-align: center; font-size: 0.9em; }
 
         .preferencia { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 14px; font-weight: normal; cursor: pointer; }
@@ -102,6 +119,7 @@
         .nota { font-size: 0.8em; color: #777; margin: -8px 0 16px; text-align: center; }
         #prefs-message { margin-top: 12px; text-align: center; font-size: 0.9em; }
     </style>
+    <script type="module" src="./src/session.js"></script>
 </head>
 <body>
 
@@ -124,6 +142,7 @@
     </form>
     <a href="index.html" class="btn-back"><i class="fa-solid fa-house"></i> Voltar para Home</a>
     <button id="btn-logout" class="btn-logout"><i class="fa-solid fa-right-from-bracket"></i> Sair</button>
+    <button id="btn-logout-all" class="btn-logout-all"><i class="fa-solid fa-display"></i> Sair de todos os aparelhos</button>
     <div id="message"></div>
 </div>
 

@@ -2,7 +2,11 @@ require('dotenv').config()
 const express = require('express')
 const mysql = require('mysql2')
 const cors = require('cors')
+const helmet = require('helmet')
+const { criarLimitador } = require('./limitador')
 const path = require('path')
+const fs = require('fs')
+const os = require('os')
 
 const app = express()
 
@@ -26,16 +30,28 @@ db.on('connection', (conexao) => {
 })
 
 const dbPromise = db.promise()
+require('./sessao').configurar(dbPromise)
+
+app.use(helmet({ contentSecurityPolicy: false }))
 
 app.use(cors({
-    origin: '*',
+    origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',').map(o => o.trim()) : false,
     methods: ['GET', 'POST', 'PUT', 'DELETE'],
     allowedHeaders: ['Content-Type', 'Authorization']
 }))
 
-app.use(express.json())
+app.use(express.json({ limit: '1mb' }))
 
-const frontendPath = path.resolve(__dirname, '..', '..', 'frontend', 'frontend')
+app.use('/api', criarLimitador({ janelaMs: 60000, maximo: 600, mensagem: 'Muitas requisições em pouco tempo. Aguarde um instante.' }))
+app.use('/api/auth/login', criarLimitador({ janelaMs: 15 * 60000, maximo: 60, mensagem: 'Muitas tentativas de login deste endereço. Tente novamente em alguns minutos.' }))
+app.use('/api/auth/forgot-password', criarLimitador({ janelaMs: 10 * 60000, maximo: 5, mensagem: 'Muitos pedidos de nova senha. Tente novamente em alguns minutos.' }))
+app.use(
+    ['/api/auth/register', '/api/auth/request-registration', '/api/auth/register-owner-location'],
+    criarLimitador({ janelaMs: 60 * 60000, maximo: 10, mensagem: 'Muitos cadastros deste endereço. Tente novamente mais tarde.' })
+)
+
+const pastaFrontend = path.resolve(__dirname, '..', '..', 'FrontEnd', 'frontend')
+const frontendPath = fs.existsSync(path.join(pastaFrontend, 'dist')) ? path.join(pastaFrontend, 'dist') : pastaFrontend
 app.use(express.static(frontendPath, { index: false }))
 
 const apiRouter = require('./apiRouter')
@@ -58,6 +74,15 @@ app.use('/api/team', teamRouter(dbPromise))
 
 const analyticsRouter = require('./routers/analyticsRouter')
 app.use('/api/analytics', analyticsRouter(dbPromise))
+
+const backupRouter = require('./routers/backupRouter')
+app.use('/api/system/backups', backupRouter(dbPromise))
+
+const statusRouter = require('./routers/statusRouter')
+app.use('/api/system/status', statusRouter(dbPromise))
+
+const networkRouter = require('./routers/networkRouter')
+app.use('/api/network', networkRouter(dbPromise))
 
 const cameraApiKeyMiddleware = require('./cameraApiKeyMiddleware')
 const verifyCameraApiKey = cameraApiKeyMiddleware(dbPromise)
@@ -156,10 +181,18 @@ app.get('/', (req, res) => {
 })
 
 const PORT = 3000
+
+function enderecosDaRede() {
+    return Object.values(os.networkInterfaces())
+        .flat()
+        .filter(i => i.family === 'IPv4' && !i.internal)
+        .map(i => i.address)
+}
 app.listen(PORT, '0.0.0.0', async () => {
     try {
         await dbPromise.query('SELECT 1')
         console.log(`Servidor rodando em http://localhost:${PORT}`)
+        enderecosDaRede().forEach(endereco => console.log(`Na rede, acesse: http://${endereco}:${PORT}`))
         console.log(`Banco de dados conectado com sucesso`)
 
         require('./services/cameraMonitor').start(dbPromise)
