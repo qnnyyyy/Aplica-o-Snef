@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SNEF - Novidades do Sistema</title>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="./src/tema.css">
+    <script type="module" src="./src/session.js"></script>
+    <script>
+        (function() {
+            if (!localStorage.getItem('token')) window.location.href = 'login.html';
+        })();
+    </script>
+    <style>
+        :root { --marca: #025250; --turquesa: #2BB6B6; --claro: #E7F4F4; }
+
+        .post { max-width: 960px; margin: 0 auto; display: grid; gap: 22px; }
+
+        .capa { background: var(--marca); color: #fff; border-radius: 12px; padding: 34px 36px; }
+        .capa img { width: 190px; max-width: 60%; display: block; margin: -8px 0 18px -10px; }
+        .capa h2 { margin: 0; font-size: 2em; line-height: 1.15; }
+        .capa p { margin: 10px 0 0; color: #9FD8D8; }
+
+        h3.titulo { margin: 8px 0 0; color: var(--marca); font-size: 1.35em; }
+
+        .frentes { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+        .frente { background: var(--claro); border-radius: 10px; padding: 18px 20px; }
+        .frente h4 { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; color: var(--marca); font-size: 1.05em; }
+        .frente h4 i { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%; background: var(--marca); color: #fff; font-size: 0.95em; flex-shrink: 0; }
+        .frente p { margin: 0; font-size: 0.88em; line-height: 1.55; }
+
+        .atalhos { display: flex; flex-wrap: wrap; gap: 8px; }
+        .atalhos a { text-decoration: none; background: #fff; border: 1px solid var(--cor-borda-detalhe); color: var(--marca); border-radius: 20px; padding: 7px 14px; font-size: 0.82em; font-weight: 700; }
+        .atalhos a:hover { background: var(--claro); }
+
+        article { background: #fff; border: 1px solid var(--cor-borda-detalhe); border-radius: 12px; padding: 24px 26px; box-shadow: 0 4px 15px var(--cor-destaque-shadow); scroll-margin-top: 20px; }
+        article h3 { margin: 0; color: var(--marca); font-size: 1.4em; }
+        article .frase { margin: 6px 0 16px; color: #04706C; font-weight: 500; }
+        article ul { margin: 0 0 16px; padding-left: 20px; line-height: 1.7; font-size: 0.93em; }
+
+        .figuras { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; justify-content: center; }
+        figure { margin: 0; flex: 1 1 260px; min-width: 0; text-align: center; }
+        figure.estreita { flex: 0 1 210px; }
+        figure img { max-width: 100%; max-height: 440px; border-radius: 8px; box-shadow: 0 3px 14px rgba(0,0,0,0.16); cursor: zoom-in; }
+        figcaption { margin-top: 8px; font-size: 0.82em; font-weight: 700; color: var(--marca); }
+
+        .acoes { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+        .acoes a { text-decoration: none; }
+
+        .nota { text-align: center; color: #888; font-size: 0.8em; font-style: italic; margin: 0 0 20px; }
+
+        #ampliada { position: fixed; inset: 0; background: rgba(0,0,0,0.85); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 50; cursor: zoom-out; }
+        #ampliada[hidden] { display: none; }
+        #ampliada img { max-width: 100%; max-height: 100%; border-radius: 6px; }
+
+        @media (max-width: 520px) {
+            .capa, article { padding: 20px 18px; }
+            .capa h2 { font-size: 1.5em; }
+            .frentes { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<header id="header-snef">
+    <a href="index.html" style="text-decoration:none"><button class="animated-button"><i class="fa-solid fa-house"></i> Home</button></a>
+    <h1>SNEF</h1>
+    <button id="btn-logout" class="btn-logout"><i class="fa-solid fa-right-from-bracket"></i> Sair</button>
+</header>
+
+<div class="post">
+    <section class="capa">
+        <img src="./novidades/marca.webp" alt="Groupe SNEF">
+        <h2>Evolução do sistema</h2>
+        <p>Atualizações de novembro e dezembro de 2026</p>
+    </section>
+
+    <h3 class="titulo">17 novidades em um mês</h3>
+    <div class="frentes">
+        <div class="frente"><h4><i class="fa-solid fa-eye"></i> Enxergar ao vivo</h4><p>Central da Rede, Modo Painel, saúde das câmeras, histórico de alertas, situação do sistema</p></div>
+        <div class="frente"><h4><i class="fa-solid fa-chart-line"></i> Antecipar e decidir</h4><p>Previsão do dia, comparativo, mapa de calor, relatório mensal, relatórios em PDF</p></div>
+        <div class="frente"><h4><i class="fa-solid fa-shield-halved"></i> Proteger o acesso</h4><p>Duas etapas no login, corte imediato de acesso, auditoria, proteção contra abuso</p></div>
+        <div class="frente"><h4><i class="fa-solid fa-database"></i> Proteger e levar os dados</h4><p>Backup com restauração, cópia extra fora do servidor, acesso pela rede e celular</p></div>
+    </div>
+
+    <nav class="atalhos" id="atalhos" aria-label="Ir para uma novidade"></nav>
+    <div id="novidades" style="display:grid;gap:22px"></div>
+
+    <p class="nota">As imagens usam dados de demonstração.</p>
+</div>
+
+<div id="ampliada" hidden><img alt="Imagem ampliada"></div>
+
+<script type="module" src="./src/controllers/novidades.js"></script>
+<script>
+    document.getElementById('btn-logout').addEventListener('click', () => {
+        localStorage.clear();
+        window.location.href = 'login.html';
+    });
+</script>
+</body>
+</html>
