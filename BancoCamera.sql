@@ -41,6 +41,7 @@ CREATE TABLE cameras (
     name VARCHAR(255),
     osd_text VARCHAR(100),
     model VARCHAR(100),
+    brand VARCHAR(20) NOT NULL DEFAULT 'vivotek',
     camera_user VARCHAR(100),
     camera_password_enc VARCHAR(500),
     location VARCHAR(255) UNIQUE,

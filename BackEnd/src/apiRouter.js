@@ -4,6 +4,9 @@ const crypto = require('crypto');
 
 const { autenticar: simpleAuthMiddleware } = require('./sessao');
 
+// o sinal de vida das Hikvision é uma linha zerada, que não precisa aparecer nas listas
+const SEM_SINAL_VAZIO = "NOT (IFNULL(rp.raw_json->>'$.Source', '') = 'hikvision' AND rp.raw_json->>'$.Data[0].CountingInfo[0].In' = '0' AND rp.raw_json->>'$.Data[0].CountingInfo[0].Out' = '0')";
+
 module.exports = (dbPromise) => {
     global.dbPromise = dbPromise;
 
@@ -43,6 +46,7 @@ module.exports = (dbPromise) => {
                 WHERE DATE(rp.received_at) = CURDATE() 
                 AND rp.tenant_id = ?
                 ${filter}
+                AND ${SEM_SINAL_VAZIO}
                 ORDER BY rp.received_at DESC LIMIT 100`, [req.tenantId, req.tenantId, ...(filter ? [camera_id] : [])]);
 
             const [status] = await dbPromise.query(`
@@ -121,6 +125,8 @@ module.exports = (dbPromise) => {
                 params.push(camera);
             }
 
+            conditions.push(SEM_SINAL_VAZIO);
+
             const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : 'WHERE 1=1';
 
             const query = `
@@ -136,7 +142,7 @@ module.exports = (dbPromise) => {
                 LEFT JOIN zones z ON c.zone_id = z.id AND z.tenant_id = ?
                 ${whereClause}
                 ORDER BY rp.received_at DESC
-                LIMIT 2000
+                LIMIT 20000
             `;
 
             const queryParams = [req.tenantId, req.tenantId, ...params];

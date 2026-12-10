@@ -4,7 +4,43 @@ const tenantMiddleware = require('../tenantMiddleware')
 const adminMiddleware = require('../adminMiddleware')
 const cameraCrypto = require('../utils/cameraCrypto')
 const vivotekClient = require('../services/vivotekClient')
+const hikvisionClient = require('../services/hikvisionClient')
+const coletor = require('../services/coletorHikvision')
+const gravador = require('../services/gravador')
+const jwt = require('jsonwebtoken')
+const { spawn } = require('child_process')
 const cameraApiKeyMiddleware = require('../cameraApiKeyMiddleware')
+
+const ENDERECO_VALIDO = /^[a-zA-Z0-9.-]+(:\d{1,5})?$/
+
+const MARCAS = ['hikvision', 'vivotek']
+
+const cliente = (camera) => camera.brand === 'hikvision' ? hikvisionClient : vivotekClient
+
+function testarVideo(camera, senha) {
+    const ffmpeg = gravador.localizarFfmpeg()
+    if (!ffmpeg) return Promise.resolve({ ok: false, texto: 'FFmpeg não está instalado neste computador' })
+
+    const tentar = (canal) => new Promise((resolver) => {
+        const processo = spawn(ffmpeg, [
+            '-hide_banner', '-loglevel', 'error', '-rtsp_transport', 'tcp',
+            '-i', hikvisionClient.enderecoDeVideo(camera, senha, canal),
+            '-t', '2', '-an', '-f', 'null', '-'
+        ], { windowsHide: true, stdio: 'ignore' })
+        const limite = setTimeout(() => processo.kill(), 15000)
+        processo.on('error', () => resolver(false))
+        processo.on('close', (codigo) => {
+            clearTimeout(limite)
+            resolver(codigo === 0)
+        })
+    })
+
+    return tentar(102)
+        .then(ok => ok || tentar(101))
+        .then(ok => ok
+            ? { ok: true, texto: 'Vídeo recebido, a gravação vai funcionar' }
+            : { ok: false, texto: 'Não veio vídeo pela porta 554 (RTSP)' })
+}
 
 module.exports = (db) => {
     const verifyCameraApiKey = cameraApiKeyMiddleware(db)
@@ -18,6 +54,7 @@ module.exports = (db) => {
                     c.name,
                     c.osd_text,
                     c.model,
+                    c.brand,
                     c.camera_user,
                     c.location,
                     c.enabled,
@@ -28,7 +65,7 @@ module.exports = (db) => {
                 WHERE c.tenant_id = ?
                 ORDER BY c.created_at DESC
             `, [req.tenantId, req.tenantId])
-            res.json({ status: 'success', data: rows })
+            res.json({ status: 'success', data: rows.map(c => ({ ...c, integracao: coletor.situacao(c.id) })) })
         } catch (err) {
             res.status(500).json({ status: 'error', message: 'Erro ao buscar câmeras' })
         }
@@ -38,7 +75,7 @@ module.exports = (db) => {
     router.get('/:id/snapshot', tenantMiddleware, async (req, res) => {
         try {
             const [rows] = await db.query(
-                'SELECT id, location, camera_user, camera_password_enc FROM cameras WHERE id = ? AND tenant_id = ?',
+                'SELECT id, brand, location, camera_user, camera_password_enc FROM cameras WHERE id = ? AND tenant_id = ?',
                 [req.params.id, req.tenantId]
             )
 
@@ -53,7 +90,7 @@ module.exports = (db) => {
             }
 
             const password = cameraCrypto.decrypt(camera.camera_password_enc)
-            const { buffer, contentType } = await vivotekClient.fetchSnapshot(camera, password)
+            const { buffer, contentType } = await cliente(camera).fetchSnapshot(camera, password)
 
             res.set('Content-Type', contentType)
             res.set('Cache-Control', 'no-store')
@@ -61,6 +98,145 @@ module.exports = (db) => {
         } catch (err) {
             res.status(502).json({ status: 'error', message: 'Câmera offline ou inacessível: ' + err.message })
         }
+    })
+
+    router.post('/testar', tenantMiddleware, adminMiddleware, async (req, res) => {
+        const { id, location, camera_user, camera_password } = req.body
+
+        if (!ENDERECO_VALIDO.test(location || '')) {
+            return res.status(400).json({ status: 'error', message: 'IP inválido' })
+        }
+
+        try {
+            let senha = camera_password
+
+            if (!senha && id) {
+                const [rows] = await db.query(
+                    'SELECT camera_password_enc FROM cameras WHERE id = ? AND tenant_id = ? AND location = ?',
+                    [id, req.tenantId, location]
+                )
+                senha = cameraCrypto.decrypt(rows[0]?.camera_password_enc)
+            }
+
+            const camera = { location, camera_user }
+            const passos = []
+            const verificar = async (nome, acao) => {
+                try {
+                    passos.push({ nome, ok: true, texto: await acao() })
+                    return true
+                } catch (err) {
+                    passos.push({ nome, ok: false, texto: err.message })
+                    return false
+                }
+            }
+
+            const conectou = await verificar('Conexão', async () => {
+                const aparelho = await hikvisionClient.dadosDoAparelho(camera, senha)
+                return `Câmera ${aparelho.modelo} respondeu`
+            })
+
+            if (conectou) {
+                await verificar('Imagem', async () => {
+                    await hikvisionClient.fetchSnapshot(camera, senha)
+                    return 'Imagem recebida'
+                })
+
+                try {
+                    const total = await hikvisionClient.contagemDoDia(camera, senha)
+                    passos.push({ nome: 'Contagem', ok: true, texto: `Hoje a câmera marca ${total.entradas} entradas e ${total.saidas} saídas` })
+                } catch (err) {
+                    passos.push({
+                        nome: 'Contagem',
+                        ok: !!err.semSuporte,
+                        texto: err.semSuporte
+                            ? 'Sem consulta do dia. A contagem chega em tempo real quando alguém cruzar a linha'
+                            : err.message
+                    })
+                }
+
+                passos.push({ nome: 'Gravação', ...await testarVideo(camera, senha) })
+            }
+
+            res.json({ status: 'success', data: passos })
+        } catch (err) {
+            res.status(500).json({ status: 'error', message: 'Erro ao testar a câmera' })
+        }
+    })
+
+    router.get('/:id/videos', tenantMiddleware, adminMiddleware, async (req, res) => {
+        try {
+            const [rows] = await db.query(
+                'SELECT id FROM cameras WHERE id = ? AND tenant_id = ?',
+                [req.params.id, req.tenantId]
+            )
+
+            if (rows.length === 0) {
+                return res.status(404).json({ status: 'error', message: 'Câmera não encontrada' })
+            }
+
+            const id = rows[0].id
+            const trechos = gravador.listarTrechos(id)
+            let contagens = []
+
+            if (trechos.length) {
+                const [linhas] = await db.query(
+                    `SELECT received_at,
+                            CAST(raw_json->>'$.Data[0].CountingInfo[0].In' AS UNSIGNED) AS entradas,
+                            CAST(raw_json->>'$.Data[0].CountingInfo[0].Out' AS UNSIGNED) AS saidas
+                     FROM raw_payloads
+                     WHERE camera_id = ? AND tenant_id = ? AND received_at >= ?`,
+                    [id, req.tenantId, new Date(trechos[0].inicio.getTime() - 120000)]
+                )
+                contagens = linhas
+            }
+
+            const passe = jwt.sign({ purpose: 'video', camera: id }, process.env.JWT_SECRET, { expiresIn: '1h' })
+
+            const data = trechos.map(t => {
+                // a contagem é salva por minuto, então soma os minutos que começam dentro do trecho
+                const desde = Math.floor((t.inicio.getTime() + 5000) / 60000) * 60000
+                const doTrecho = contagens.filter(c => {
+                    const quando = new Date(c.received_at).getTime()
+                    return quando >= desde && quando < t.fim.getTime() - 30000
+                })
+
+                return {
+                    inicio: t.inicio,
+                    fim: t.fim,
+                    entradas: doTrecho.reduce((s, c) => s + Number(c.entradas || 0), 0),
+                    saidas: doTrecho.reduce((s, c) => s + Number(c.saidas || 0), 0),
+                    url: `/api/cameras/videos/${id}/${t.arquivo}?passe=${passe}`
+                }
+            }).reverse()
+
+            res.json({
+                status: 'success',
+                data,
+                gravando: gravador.estaGravando(id),
+                minutosGuardados: gravador.MINUTOS_GUARDADOS,
+                minutosPorTrecho: gravador.MINUTOS_POR_TRECHO
+            })
+        } catch (err) {
+            res.status(500).json({ status: 'error', message: 'Erro ao listar as gravações' })
+        }
+    })
+
+    // a tag de vídeo não manda o cabeçalho de login, por isso o passe curto na própria url
+    router.get('/videos/:id/:arquivo', (req, res) => {
+        try {
+            const passe = jwt.verify(req.query.passe, process.env.JWT_SECRET)
+            if (passe.purpose !== 'video' || String(passe.camera) !== req.params.id) throw new Error('passe')
+        } catch {
+            return res.status(401).json({ status: 'error', message: 'Acesso ao vídeo expirado' })
+        }
+
+        const caminho = gravador.caminhoDoTrecho(req.params.id, req.params.arquivo)
+
+        if (!caminho) {
+            return res.status(404).json({ status: 'error', message: 'Esse trecho já foi apagado' })
+        }
+
+        res.sendFile(caminho)
     })
 
     router.put('/:id/live-settings', tenantMiddleware, adminMiddleware, async (req, res) => {
@@ -71,9 +247,13 @@ module.exports = (db) => {
             return res.status(400).json({ status: 'error', message: 'Nome e IP são obrigatórios' })
         }
 
+        if (!ENDERECO_VALIDO.test(location)) {
+            return res.status(400).json({ status: 'error', message: 'IP inválido' })
+        }
+
         try {
             const [existingRows] = await db.query(
-                'SELECT id, camera_user, camera_password_enc FROM cameras WHERE id = ? AND tenant_id = ?',
+                'SELECT id, brand, camera_id, location, camera_user, camera_password_enc FROM cameras WHERE id = ? AND tenant_id = ?',
                 [id, req.tenantId]
             )
 
@@ -89,8 +269,8 @@ module.exports = (db) => {
                 : current.camera_password_enc
 
             const [result] = await db.query(
-                'UPDATE cameras SET name = ?, osd_text = ?, location = ?, camera_user = ?, camera_password_enc = ? WHERE id = ? AND tenant_id = ?',
-                [name, osd_text || null, location, finalUser || null, finalPasswordEnc, id, req.tenantId]
+                'UPDATE cameras SET camera_id = ?, name = ?, osd_text = ?, location = ?, camera_user = ?, camera_password_enc = ? WHERE id = ? AND tenant_id = ?',
+                [current.camera_id === current.location ? location : current.camera_id, name, osd_text || null, location, finalUser || null, finalPasswordEnc, id, req.tenantId]
             )
 
             if (result.affectedRows === 0) {
@@ -100,7 +280,9 @@ module.exports = (db) => {
             let cameraSync = false
             let syncMessage = 'Alterações salvas no sistema.'
 
-            if (osd_text && finalUser) {
+            coletor.recarregar()
+
+            if (osd_text && finalUser && current.brand !== 'hikvision') {
                 try {
                     const camera = { location, camera_user: finalUser }
                     const password = camera_password || cameraCrypto.decrypt(finalPasswordEnc)
@@ -124,7 +306,7 @@ module.exports = (db) => {
 
         try {
             const [rows] = await db.query(
-                'SELECT id, location, camera_user, camera_password_enc FROM cameras WHERE id = ? AND tenant_id = ?',
+                'SELECT id, brand, location, camera_user, camera_password_enc FROM cameras WHERE id = ? AND tenant_id = ?',
                 [id, req.tenantId]
             )
 
@@ -136,7 +318,7 @@ module.exports = (db) => {
             const password = cameraCrypto.decrypt(camera.camera_password_enc)
             const targetDate = datetime ? new Date(datetime) : new Date()
 
-            await vivotekClient.syncDateTime(camera, password, targetDate)
+            await cliente(camera).syncDateTime(camera, password, targetDate)
 
             res.json({ status: 'success', synced: true, message: 'Data/hora sincronizada com a câmera.' })
         } catch (err) {
@@ -146,96 +328,94 @@ module.exports = (db) => {
 
     router.put('/:id', tenantMiddleware, adminMiddleware, async (req, res) => {
         const { id } = req.params
-        const { name, model, location, enabled, zone_id } = req.body
+        const { name, model, location, enabled, zone_id, brand, camera_user, camera_password } = req.body
+
+        if (!name || !ENDERECO_VALIDO.test(location || '')) {
+            return res.status(400).json({ status: 'error', message: 'Informe o nome e um IP válido' })
+        }
 
         try {
-            const isEnabled = (enabled === true || enabled === "1" || enabled === 1) ? 1 : 0
-            const updatedZoneId = (!zone_id || zone_id === "" || zone_id === "null") ? null : zone_id
-            const newCameraId = location
-
-            const [exists] = await db.query(
-                'SELECT id FROM cameras WHERE camera_id = ? AND tenant_id = ? AND id != ?',
-                [newCameraId, req.tenantId, id]
+            const [rows] = await db.query(
+                'SELECT camera_id, location, brand, camera_user, camera_password_enc FROM cameras WHERE id = ? AND tenant_id = ?',
+                [id, req.tenantId]
             )
 
-            if (exists.length > 0) {
-                return res.status(409).json({
-                    status: 'error',
-                    message: 'Já existe uma câmera cadastrada com este IP'
-                })
+            if (rows.length === 0) {
+                return res.status(404).json({ status: 'error', message: 'Câmera não encontrada' })
             }
 
-            const [result] = await db.query(`
-                UPDATE cameras
-                SET 
-                    camera_id = ?,
-                    name = ?,
-                    model = ?,
-                    location = ?,
-                    enabled = ?,
-                    zone_id = ?
-                WHERE id = ? AND tenant_id = ?
-            `, [
-                newCameraId,
-                name,
-                model,
-                location,
-                isEnabled,
-                updatedZoneId,
-                id,
-                req.tenantId
-            ])
+            const atual = rows[0]
+            const novaIdentificacao = atual.camera_id === atual.location ? location : atual.camera_id
 
-            if (result.affectedRows === 0) {
-                return res.status(404).json({
-                    status: 'error',
-                    message: 'Câmera não encontrada'
-                })
+            const [repetida] = await db.query(
+                'SELECT id FROM cameras WHERE (camera_id = ? OR location = ?) AND id != ?',
+                [novaIdentificacao, location, id]
+            )
+
+            if (repetida.length > 0) {
+                return res.status(409).json({ status: 'error', message: 'Já existe uma câmera cadastrada com este IP' })
             }
 
-            res.json({
-                status: 'success',
-                message: 'Câmera atualizada com sucesso'
-            })
+            const ativa = (enabled === true || enabled === '1' || enabled === 1) ? 1 : 0
+            const zona = (!zone_id || zone_id === 'null') ? null : zone_id
+
+            await db.query(
+                `UPDATE cameras SET camera_id = ?, name = ?, model = ?, location = ?, enabled = ?, zone_id = ?,
+                        brand = ?, camera_user = ?, camera_password_enc = ?
+                 WHERE id = ? AND tenant_id = ?`,
+                [
+                    novaIdentificacao, name, model || null, location, ativa, zona,
+                    MARCAS.includes(brand) ? brand : atual.brand,
+                    camera_user !== undefined ? camera_user || null : atual.camera_user,
+                    camera_password ? cameraCrypto.encrypt(camera_password) : atual.camera_password_enc,
+                    id, req.tenantId
+                ]
+            )
+
+            coletor.recarregar()
+            res.json({ status: 'success', message: 'Câmera atualizada com sucesso' })
         } catch (err) {
-            res.status(500).json({
-                status: 'error',
-                message: 'Erro ao salvar alterações'
-            })
+            res.status(500).json({ status: 'error', message: 'Erro ao salvar alterações' })
         }
     })
 
     router.post('/', tenantMiddleware, adminMiddleware, async (req, res) => {
-        const { camera_id, name, model, location, zone_id } = req.body
+        const { name, model, zone_id, camera_user, camera_password } = req.body
+        const location = (req.body.location || '').trim()
+        const camera_id = req.body.camera_id || location
+        const brand = MARCAS.includes(req.body.brand) ? req.body.brand : 'vivotek'
+
+        if (!name || !camera_id || (location && !ENDERECO_VALIDO.test(location))) {
+            return res.status(400).json({ status: 'error', message: 'Informe o nome e um IP válido' })
+        }
+
+        if (brand === 'hikvision' && (!location || !camera_user || !camera_password)) {
+            return res.status(400).json({ status: 'error', message: 'Para a Hikvision informe IP, usuário e senha' })
+        }
 
         try {
             const [existing] = await db.query(
-                'SELECT id FROM cameras WHERE camera_id = ? AND tenant_id = ?',
-                [camera_id, req.tenantId]
+                'SELECT id FROM cameras WHERE camera_id = ? OR location = ?',
+                [camera_id, location || camera_id]
             )
 
             if (existing.length > 0) {
-                return res.status(409).json({
-                    status: 'error',
-                    message: 'Câmera já existe'
-                })
+                return res.status(409).json({ status: 'error', message: 'Já existe uma câmera cadastrada com este IP' })
             }
 
             const [result] = await db.query(
-                'INSERT INTO cameras (camera_id, name, model, location, enabled, tenant_id, zone_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
-                [camera_id, name, model || null, location || null, true, req.tenantId, zone_id || null]
+                `INSERT INTO cameras (camera_id, name, model, location, enabled, tenant_id, zone_id, brand, camera_user, camera_password_enc)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                [
+                    camera_id, name, model || null, location || null, true, req.tenantId, zone_id || null,
+                    brand, camera_user || null, camera_password ? cameraCrypto.encrypt(camera_password) : null
+                ]
             )
 
-            res.json({
-                status: 'success',
-                message: 'Câmera cadastrada com sucesso',
-                data: { id: result.insertId }
-            })
+            coletor.recarregar()
+            res.json({ status: 'success', message: 'Câmera cadastrada com sucesso', data: { id: result.insertId } })
         } catch (err) {
-            res.status(500).json({
-                status: 'error',
-                message: 'Erro ao cadastrar câmera'
-            })
+            res.status(500).json({ status: 'error', message: 'Erro ao cadastrar câmera' })
         }
     })
 
@@ -306,6 +486,7 @@ module.exports = (db) => {
                 })
             }
 
+            coletor.recarregar()
             res.json({
                 status: 'success',
                 message: 'Câmera removida'

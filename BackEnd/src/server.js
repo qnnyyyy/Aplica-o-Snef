@@ -191,6 +191,7 @@ function enderecosDaRede() {
 app.listen(PORT, '0.0.0.0', async () => {
     try {
         await dbPromise.query('SELECT 1')
+        await require('./services/migracoes').garantirColunas(dbPromise)
         console.log(`Servidor rodando em http://localhost:${PORT}`)
         enderecosDaRede().forEach(endereco => console.log(`Na rede, acesse: http://${endereco}:${PORT}`))
         console.log(`Banco de dados conectado com sucesso`)
@@ -201,8 +202,10 @@ app.listen(PORT, '0.0.0.0', async () => {
         require('./services/dataRetention').start(dbPromise)
         require('./services/cameraActivityReport').start(dbPromise)
         require('./services/dbBackup').start(dbPromise)
+        require('./services/coletorHikvision').start(dbPromise)
     } catch (e) {
-        console.error('Erro crítico ao iniciar:', e.message)
+        if (!process.env.DB_HOST) console.error('Arquivo .env não encontrado na pasta BackEnd.')
+        console.error('Erro crítico ao iniciar:', e.message || e.code)
         process.exit(1)
     }
 })
