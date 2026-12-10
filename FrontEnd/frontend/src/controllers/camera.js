@@ -1,6 +1,7 @@
 const editModal = document.getElementById('editModal')
 const editForm = document.getElementById('editForm')
 const token = localStorage.getItem('token')
+let camerasCarregadas = []
 
 document.addEventListener('DOMContentLoaded', loadCameras)
 
@@ -26,6 +27,8 @@ function renderTable(cameras) {
     const tbody = document.getElementById('cameraTbody')
     if (!tbody) return
 
+    camerasCarregadas = cameras
+
     tbody.innerHTML = cameras.map(c => `
         <tr>
             <td>${c.camera_id || ''}</td>
@@ -37,11 +40,19 @@ function renderTable(cameras) {
                 </span>
             </td>
             <td>
-                <button class="btn-edit" onclick='prepareModal(${JSON.stringify(c)})'>Editar</button>
+                <button class="btn-edit" data-id="${c.id}">Editar</button>
             </td>
         </tr>
     `).join('')
 }
+
+document.getElementById('cameraTbody').addEventListener('click', (e) => {
+    const botao = e.target.closest('.btn-edit')
+    if (!botao) return
+
+    const camera = camerasCarregadas.find(c => String(c.id) === botao.dataset.id)
+    if (camera) prepareModal(camera)
+})
 
 async function prepareModal(camera) {
     document.getElementById('editId').value = camera.id
