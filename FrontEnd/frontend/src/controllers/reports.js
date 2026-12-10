@@ -193,8 +193,13 @@ elements.zone.addEventListener('change', () => atualizarDropdowns(false));
 elements.btnApply.addEventListener('click', buscarRelatorio);
 
 function mapearLinha(row) {
+    const momento = new Date(row.event_time);
+
     return {
-        dataHora: new Date(row.event_time).toLocaleString('pt-BR'),
+        momento,
+        dataHora: momento.toLocaleString('pt-BR'),
+        data: momento.toLocaleDateString('pt-BR'),
+        hora: `${String(momento.getHours()).padStart(2, '0')}:00`,
         camera: row.camera_friendly_name,
         serial: row.camera_serial || 'S/N',
         zona: row.zone,
@@ -215,6 +220,77 @@ elements.btnExportSelected.addEventListener('click', () => {
     const linhas = [...selectedRows].sort((a, b) => a - b).map(i => mapearLinha(currentReportData[i]));
     exportarExcel(linhas, 'Selecionados');
 });
+
+function agruparPorHora(linhas) {
+    const grupos = new Map();
+
+    [...linhas].sort((a, b) => a.momento - b.momento).forEach(linha => {
+        const chave = [linha.data, linha.hora, linha.camera, linha.serial].join('|');
+        const grupo = grupos.get(chave) || { ...linha, entradas: 0, saidas: 0 };
+        grupo.entradas += linha.entradas;
+        grupo.saidas += linha.saidas;
+        grupos.set(chave, grupo);
+    });
+
+    return [...grupos.values()];
+}
+
+function montarAba(wb, nome, colunas, linhas) {
+    const todas = [...colunas, { titulo: 'Entradas', chave: 'entradas', largura: 12 }, { titulo: 'Saídas', chave: 'saidas', largura: 12 }];
+    const ws = wb.addWorksheet(nome, { views: [{ state: 'frozen', ySplit: 3 }] });
+    const borda = { style: 'thin', color: { argb: 'FFE0E0E0' } };
+    const primeira = 4;
+    const ultima = primeira + linhas.length - 1;
+
+    todas.forEach((coluna, i) => { ws.getColumn(i + 1).width = coluna.largura; });
+
+    ws.getCell('A1').value = 'TOTAL';
+    ws.getCell('A1').font = { bold: true, size: 12 };
+    ws.getCell('C1').value = 'Filtre pela seta de cada coluna (ex: Hora). O total acompanha o filtro.';
+    ws.getCell('C1').font = { italic: true, color: { argb: 'FF777777' } };
+
+    // SUBTOTAL só soma o que está aparecendo, então o total muda junto com o filtro
+    ['entradas', 'saidas'].forEach((chave, i) => {
+        const coluna = colunas.length + 1 + i;
+        const letra = ws.getColumn(coluna).letter;
+        const celula = ws.getCell(1, coluna);
+        celula.value = {
+            formula: `SUBTOTAL(109,${letra}${primeira}:${letra}${ultima})`,
+            result: linhas.reduce((soma, l) => soma + l[chave], 0)
+        };
+        celula.font = { bold: true, size: 12, color: { argb: `FF${CORES[chave]}` } };
+        celula.alignment = { horizontal: 'center' };
+    });
+
+    const cabecalho = ws.getRow(3);
+    cabecalho.height = 24;
+    todas.forEach((coluna, i) => {
+        const celula = cabecalho.getCell(i + 1);
+        celula.value = coluna.titulo;
+        celula.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 11 };
+        celula.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: `FF${CORES.primaria}` } };
+        celula.alignment = { vertical: 'middle', horizontal: 'center' };
+    });
+
+    linhas.forEach((linha, indice) => {
+        const row = ws.getRow(primeira + indice);
+
+        todas.forEach((coluna, i) => {
+            const celula = row.getCell(i + 1);
+            celula.value = linha[coluna.chave];
+            celula.border = { top: borda, left: borda, bottom: borda, right: borda };
+            if (indice % 2) celula.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF4F7F9' } };
+            if (coluna.chave === 'entradas' || coluna.chave === 'saidas') {
+                celula.font = { bold: true, color: { argb: `FF${CORES[coluna.chave]}` } };
+                celula.alignment = { horizontal: 'center' };
+            }
+        });
+    });
+
+    ws.autoFilter = { from: { row: 3, column: 1 }, to: { row: ultima, column: todas.length } };
+
+    return ws;
+}
 
 function descreverFiltros() {
     const dataInicio = document.getElementById('date-start').value;
@@ -347,70 +423,27 @@ async function exportarExcel(json, prefixo) {
     wb.creator = 'SNEF';
     wb.created = new Date();
 
-    const ws = wb.addWorksheet('Relatório SNEF', {
-        views: [{ state: 'frozen', ySplit: 1 }]
-    });
+    montarAba(wb, 'Por hora', [
+        { titulo: 'Data', chave: 'data', largura: 14 },
+        { titulo: 'Hora', chave: 'hora', largura: 10 },
+        { titulo: 'Câmera', chave: 'camera', largura: 28 },
+        { titulo: 'Zona', chave: 'zona', largura: 20 }
+    ], agruparPorHora(json));
 
-    ws.columns = [
-        { header: 'Data/Hora', key: 'dataHora', width: 20 },
-        { header: 'Câmera', key: 'camera', width: 26 },
-        { header: 'Serial', key: 'serial', width: 16 },
-        { header: 'Zona', key: 'zona', width: 18 },
-        { header: 'Entradas', key: 'entradas', width: 12 },
-        { header: 'Saídas', key: 'saidas', width: 12 }
-    ];
-
-    const headerRow = ws.getRow(1);
-    headerRow.height = 24;
-    headerRow.eachCell(cell => {
-        cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 11 };
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: `FF${CORES.primaria}` } };
-        cell.alignment = { vertical: 'middle', horizontal: 'center' };
-        cell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
-    });
-
-    ws.addRows(json);
-
-    let somaIn = 0, somaOut = 0;
-
-    ws.eachRow((row, rowNumber) => {
-        if (rowNumber === 1) return;
-
-        somaIn += row.getCell('entradas').value;
-        somaOut += row.getCell('saidas').value;
-
-        const zebra = rowNumber % 2 === 0;
-
-        row.eachCell({ includeEmpty: true }, cell => {
-            cell.border = {
-                top: { style: 'thin', color: { argb: 'FFE0E0E0' } },
-                left: { style: 'thin', color: { argb: 'FFE0E0E0' } },
-                bottom: { style: 'thin', color: { argb: 'FFE0E0E0' } },
-                right: { style: 'thin', color: { argb: 'FFE0E0E0' } }
-            };
-            if (zebra) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF4F7F9' } };
-        });
-
-        row.getCell('entradas').font = { color: { argb: `FF${CORES.entradas}` }, bold: true };
-        row.getCell('saidas').font = { color: { argb: `FF${CORES.saidas}` }, bold: true };
-        row.getCell('entradas').alignment = { horizontal: 'center' };
-        row.getCell('saidas').alignment = { horizontal: 'center' };
-    });
-
-    ws.autoFilter = { from: 'A1', to: 'F1' };
-
-    const totalRow = ws.addRow({ dataHora: '', camera: '', serial: '', zona: 'TOTAL', entradas: somaIn, saidas: somaOut });
-    totalRow.eachCell(cell => {
-        cell.font = { bold: true };
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE9ECEF' } };
-        cell.border = { top: { style: 'double' }, bottom: { style: 'thin' } };
-    });
+    const ws = montarAba(wb, 'Registros', [
+        { titulo: 'Data', chave: 'data', largura: 14 },
+        { titulo: 'Hora', chave: 'hora', largura: 10 },
+        { titulo: 'Data/Hora', chave: 'dataHora', largura: 21 },
+        { titulo: 'Câmera', chave: 'camera', largura: 28 },
+        { titulo: 'Serial', chave: 'serial', largura: 18 },
+        { titulo: 'Zona', chave: 'zona', largura: 20 }
+    ], json);
 
     try {
         const imageBase64 = await gerarGraficoBuffer(json);
         const imageId = wb.addImage({ base64: imageBase64, extension: 'png' });
         ws.addImage(imageId, {
-            tl: { col: 0, row: ws.rowCount + 2 },
+            tl: { col: 9, row: 2 },
             ext: { width: 500, height: 250 }
         });
     } catch (err) {
