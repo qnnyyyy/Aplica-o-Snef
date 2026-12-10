@@ -23,7 +23,7 @@ async function verificarCamerasOffline(dbPromise) {
         SELECT c.id, c.name, c.tenant_id, c.last_alert_sent_at, MAX(rp.received_at) as last_seen
         FROM cameras c
         LEFT JOIN raw_payloads rp ON rp.camera_id = c.id
-        WHERE c.enabled = TRUE
+        WHERE c.enabled = TRUE AND c.camera_id NOT LIKE 'DEMO-%'
         GROUP BY c.id, c.name, c.tenant_id, c.last_alert_sent_at
         HAVING last_seen IS NULL OR last_seen < NOW() - INTERVAL ${OFFLINE_THRESHOLD_MINUTES} MINUTE
     `)
