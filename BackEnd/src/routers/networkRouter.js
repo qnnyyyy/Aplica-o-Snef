@@ -7,8 +7,8 @@ const ORDEM = { critico: 0, atencao: 1, ok: 2, sem_cameras: 3 }
 
 function situacao(estacao) {
     if (estacao.cameras_total === 0) return 'sem_cameras'
-    if ((estacao.capacity_percent ?? 0) >= 100 || estacao.cameras_online === 0) return 'critico'
-    if ((estacao.capacity_percent ?? 0) >= 80 || estacao.cameras_online < estacao.cameras_total) return 'atencao'
+    if (estacao.cameras_online === 0) return 'critico'
+    if (estacao.cameras_online < estacao.cameras_total) return 'atencao'
     return 'ok'
 }
 
@@ -17,7 +17,7 @@ module.exports = (dbPromise) => {
         try {
             // só entram as estações em que o mesmo e-mail é dono ou admin
             const [contas] = await dbPromise.query(
-                `SELECT u.id AS account_id, t.id, t.name, t.location, t.capacity_alert_threshold
+                `SELECT u.id AS account_id, t.id, t.name, t.location
                  FROM users atual
                  INNER JOIN users u ON u.email = atual.email AND u.active = TRUE AND u.role IN ('ADMIN', 'DONO')
                  INNER JOIN tenants t ON t.id = u.tenant_id
@@ -69,19 +69,14 @@ module.exports = (dbPromise) => {
 
                 const anterior = Number(semanaPassada.find(s => s.tenant_id === conta.id)?.total || 0)
                 const daEstacao = cameras.filter(c => c.tenant_id === conta.id)
-                const ocupacao = Math.max(0, entradas - saidas)
-                const limite = conta.capacity_alert_threshold
 
                 const estacao = {
                     account_id: conta.account_id,
                     name: conta.name,
                     location: conta.location,
                     current: conta.id === req.tenantId,
-                    people_now: ocupacao,
                     total_in: entradas,
                     total_out: saidas,
-                    capacity: limite,
-                    capacity_percent: limite ? Math.round(ocupacao / limite * 100) : null,
                     versus_last_week: anterior > 0 ? Math.round((entradas + saidas - anterior) / anterior * 1000) / 10 : null,
                     cameras_total: daEstacao.length,
                     cameras_online: daEstacao.filter(c => Number(c.online) === 1).length,
@@ -91,7 +86,7 @@ module.exports = (dbPromise) => {
                 return estacao
             })
 
-            estacoes.sort((a, b) => ORDEM[a.status] - ORDEM[b.status] || b.people_now - a.people_now)
+            estacoes.sort((a, b) => ORDEM[a.status] - ORDEM[b.status] || b.total_in - a.total_in)
 
             const somar = campo => estacoes.reduce((soma, e) => soma + e[campo], 0)
 
@@ -100,8 +95,8 @@ module.exports = (dbPromise) => {
                 data: {
                     totals: {
                         stations: estacoes.length,
-                        people_now: somar('people_now'),
                         total_in: somar('total_in'),
+                        total_out: somar('total_out'),
                         cameras_online: somar('cameras_online'),
                         cameras_total: somar('cameras_total'),
                         needing_attention: estacoes.filter(e => e.status === 'critico' || e.status === 'atencao').length

@@ -16,8 +16,7 @@ const NOVIDADES = [
         titulo: 'Modo Painel',
         frase: 'Uma tela cheia para a TV da sala de operação.',
         itens: [
-            'Pessoas no local em números grandes',
-            'A barra de lotação muda de cor perto do limite',
+            'Entradas e saídas do dia em números grandes',
             'Câmeras sem sinal em destaque, com atualização automática'
         ],
         figuras: [['painel', 'Modo Painel']],
@@ -38,10 +37,10 @@ const NOVIDADES = [
     {
         id: 'previsao',
         titulo: 'Previsão do dia',
-        frase: 'Pico e lotação esperados antes de acontecerem.',
+        frase: 'O horário de pico esperado antes de acontecer.',
         itens: [
             'Usa o mesmo dia da semana das últimas quatro semanas',
-            'Mostra horário de pico e lotação máxima prevista',
+            'Mostra o movimento previsto e o horário de pico',
             'A precisão depende do histórico de cada estação'
         ],
         figuras: [['previsao', 'Previsto e realizado']],

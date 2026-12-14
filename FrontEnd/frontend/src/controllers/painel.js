@@ -2,18 +2,12 @@ const API_URL = '/api'
 const token = localStorage.getItem('token')
 const INTERVALO_ATUALIZACAO = 15000
 
-let limiteLotacao = null
-
 const els = {
     estacao: document.getElementById('nome-estacao'),
     atualizado: document.getElementById('atualizado'),
     relogio: document.getElementById('relogio'),
-    agora: document.getElementById('agora'),
     entradas: document.getElementById('entradas'),
     saidas: document.getElementById('saidas'),
-    barra: document.getElementById('barra'),
-    barraPreenchida: document.getElementById('barra-preenchida'),
-    lotacaoTexto: document.getElementById('lotacao-texto'),
     tituloCameras: document.getElementById('titulo-cameras'),
     cameras: document.getElementById('lista-cameras'),
     aviso: document.getElementById('aviso')
@@ -37,33 +31,14 @@ async function buscar(caminho) {
     return dados.data
 }
 
-function mostrarLotacao(ocupacao) {
-    if (!limiteLotacao) {
-        els.barra.hidden = true
-        els.lotacaoTexto.textContent = ''
-        return
-    }
-
-    const percentual = Math.round((ocupacao / limiteLotacao) * 100)
-    const cor = percentual >= 100 ? 'var(--vermelho)' : percentual >= 80 ? 'var(--amarelo)' : 'var(--verde)'
-
-    els.barra.hidden = false
-    els.barraPreenchida.style.width = `${Math.min(percentual, 100)}%`
-    els.barraPreenchida.style.background = cor
-    els.lotacaoTexto.textContent = `${percentual}% do limite de ${limiteLotacao.toLocaleString('pt-BR')} pessoas`
-}
-
 async function atualizar() {
     try {
         const dados = await buscar('/dashboard')
         const entradas = Number(dados.totalIn) || 0
         const saidas = Number(dados.totalOut) || 0
-        const ocupacao = Math.max(0, entradas - saidas)
 
-        els.agora.textContent = ocupacao.toLocaleString('pt-BR')
         els.entradas.textContent = entradas.toLocaleString('pt-BR')
         els.saidas.textContent = saidas.toLocaleString('pt-BR')
-        mostrarLotacao(ocupacao)
 
         const cameras = [...dados.cameraStatus].sort((a, b) => a.status.localeCompare(b.status))
         const online = cameras.filter(c => c.status === 'online').length
@@ -87,7 +62,6 @@ async function carregarEstacao() {
     try {
         const dados = await buscar('/tenant-info')
         els.estacao.textContent = dados.tenant.name
-        limiteLotacao = dados.tenant.capacity_alert_threshold || null
     } catch {
         els.estacao.textContent = 'SNEF'
     }

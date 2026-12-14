@@ -76,7 +76,7 @@ document.addEventListener('DOMContentLoaded', carregarDadosUsuario)
 
 const prefsForm = document.getElementById('prefs-form')
 const prefsMessage = document.getElementById('prefs-message')
-const PREFERENCIAS = ['notify_cameras', 'notify_capacity', 'notify_weekly', 'notify_audit']
+const PREFERENCIAS = ['notify_cameras', 'notify_weekly', 'notify_audit']
 
 function mostrarAvisoDePreferencias(texto, ok) {
     prefsMessage.textContent = texto

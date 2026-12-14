@@ -183,9 +183,9 @@ export function gerarPdf({ resumo, contexto, graficos, logo }) {
 
     y = secao(doc, 'Por dia', y)
     y = tabela(doc, y,
-        [{ titulo: 'Data' }, { titulo: 'Semana' }, { titulo: 'Entradas', numero: true }, { titulo: 'Saídas', numero: true }, { titulo: 'Saldo', numero: true }],
-        resumo.dias.map(d => [d.diaBr, d.semana, inteiro(d.entradas), inteiro(d.saidas), inteiro(d.entradas - d.saidas)]),
-        ['Total', '', inteiro(resumo.entradas), inteiro(resumo.saidas), inteiro(resumo.saldo)])
+        [{ titulo: 'Data' }, { titulo: 'Semana' }, { titulo: 'Entradas', numero: true }, { titulo: 'Saídas', numero: true }],
+        resumo.dias.map(d => [d.diaBr, d.semana, inteiro(d.entradas), inteiro(d.saidas)]),
+        ['Total', '', inteiro(resumo.entradas), inteiro(resumo.saidas)])
 
     y = mapaDeCalor(doc, resumo, y)
 

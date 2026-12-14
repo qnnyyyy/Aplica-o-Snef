@@ -57,7 +57,7 @@
             text-decoration: none;
         }
 
-        .numeros { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 1.5vw; flex: 1; }
+        .numeros { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5vw; flex: 1; }
 
         .cartao {
             background: var(--cartao);
@@ -73,10 +73,6 @@
         .valor { font-size: clamp(3rem, 8vw, 9rem); font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
         .valor.entrada { color: var(--verde); }
         .valor.saida { color: var(--vermelho); }
-
-        .barra { height: 16px; background: var(--fundo); border-radius: 8px; overflow: hidden; margin-top: 1.5vh; }
-        .barra div { height: 100%; width: 0; background: var(--verde); transition: width 0.6s, background 0.6s; }
-        #lotacao-texto { margin-top: 8px; color: var(--suave); font-size: clamp(0.85rem, 1.1vw, 1.1rem); }
 
         .cameras h2 { margin: 0 0 1.5vh; font-size: clamp(1rem, 1.5vw, 1.5rem); }
         #lista-cameras { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
@@ -121,12 +117,6 @@
 </header>
 
 <div class="numeros">
-    <div class="cartao">
-        <div class="rotulo">Pessoas no local agora</div>
-        <div class="valor" id="agora">-</div>
-        <div class="barra" id="barra" hidden><div id="barra-preenchida"></div></div>
-        <div id="lotacao-texto"></div>
-    </div>
     <div class="cartao">
         <div class="rotulo">Entradas hoje</div>
         <div class="valor entrada" id="entradas">-</div>

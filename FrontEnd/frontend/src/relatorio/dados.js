@@ -74,7 +74,6 @@ export function resumir(linhas) {
     return {
         entradas,
         saidas,
-        saldo: entradas - saidas,
         dias,
         horas,
         cameras,
@@ -103,7 +102,7 @@ export function indicadores(resumo, anterior) {
     return [
         { rotulo: 'Entradas', valor: numero(resumo.entradas), detalhe: variacao(resumo.entradas, anterior?.entradas), cor: 'entradas' },
         { rotulo: 'Saídas', valor: numero(resumo.saidas), detalhe: variacao(resumo.saidas, anterior?.saidas), cor: 'saidas' },
-        { rotulo: 'Saldo', valor: numero(resumo.saldo), detalhe: 'entradas menos saídas' },
+        { rotulo: 'Média por dia', valor: numero(resumo.mediaPorDia), detalhe: `${numero(resumo.dias.length)} ${resumo.dias.length === 1 ? 'dia' : 'dias'} com movimento` },
         { rotulo: 'Média por hora', valor: numero(resumo.mediaPorHora), detalhe: `${numero(resumo.horasComDados)} horas com registro` },
         { rotulo: 'Pico', valor: pico ? numero(pico.entradas) : '0', detalhe: pico ? `${pico.diaBr} às ${faixa(pico.hora)}` : '' },
         { rotulo: 'Horário mais forte', valor: horaForte ? faixa(horaForte.hora) : '-', detalhe: horaForte ? `${numero(horaForte.entradas)} entradas somadas` : '' },

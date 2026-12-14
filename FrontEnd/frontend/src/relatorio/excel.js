@@ -182,8 +182,7 @@ function abaPainel(wb, { resumo }, registros) {
     cabecalho(ws, 9, 1, ['Total escolhido', 'Pessoas'])
     const totais = [
         ['Entradas', noIntervalo('F'), resumo.entradas, ARGB.entradas],
-        ['Saídas', noIntervalo('G'), resumo.saidas, ARGB.saidas],
-        ['Saldo', 'B10-B11', resumo.saldo, ARGB.escuro]
+        ['Saídas', noIntervalo('G'), resumo.saidas, ARGB.saidas]
     ]
     totais.forEach(([rotulo, formula, resultado, cor], i) => {
         escrever(ws.getCell(10 + i, 1), rotulo, { negrito: true })
@@ -257,9 +256,8 @@ export function montarLivro(dados, ExcelJS = window.ExcelJS) {
     tabela(wb, 'Por dia', 'Movimento por dia', [
         { titulo: 'Data', chave: 'diaBr', largura: 14, centro: true },
         { titulo: 'Semana', chave: 'semana', largura: 10, centro: true },
-        ENTRADAS, SAIDAS,
-        { titulo: 'Saldo', chave: 'saldo', largura: 12, soma: true, centro: true, formato: INTEIRO }
-    ], resumo.dias.map(d => ({ ...d, saldo: d.entradas - d.saidas })))
+        ENTRADAS, SAIDAS
+    ], resumo.dias)
 
     tabela(wb, 'Por câmera', 'Comparativo entre câmeras', [
         ...onde,

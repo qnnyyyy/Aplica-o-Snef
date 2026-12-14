@@ -195,7 +195,7 @@ module.exports = (dbPromise) => {
             const isAdmin = role === 'admin' || role === 'dono';
 
             const [tenant] = await dbPromise.query(
-                `SELECT id, name, location${isAdmin ? ', api_key, capacity_alert_threshold' : ''} FROM tenants WHERE id = ?`,
+                `SELECT id, name, location${isAdmin ? ', api_key' : ''} FROM tenants WHERE id = ?`,
                 [req.tenantId]
             );
 
@@ -231,33 +231,6 @@ module.exports = (dbPromise) => {
             res.json({ status: 'success', data: { api_key: newKey } });
         } catch (err) {
             res.status(500).json({ status: 'error', message: 'Erro ao gerar nova chave' });
-        }
-    });
-
-    router.put('/tenant-info/settings', simpleAuthMiddleware, async (req, res) => {
-        const role = (req.user.role || '').toLowerCase();
-        if (role !== 'admin' && role !== 'dono') {
-            return res.status(403).json({ status: 'error', message: 'Apenas admins podem alterar essas configurações' });
-        }
-
-        const { capacityThreshold } = req.body;
-
-        const threshold = capacityThreshold === '' || capacityThreshold === null || capacityThreshold === undefined
-            ? null
-            : Number(capacityThreshold);
-
-        if (threshold !== null && (!Number.isInteger(threshold) || threshold < 1)) {
-            return res.status(400).json({ status: 'error', message: 'Limite de ocupação inválido' });
-        }
-
-        try {
-            await dbPromise.query(
-                'UPDATE tenants SET capacity_alert_threshold = ? WHERE id = ?',
-                [threshold, req.tenantId]
-            );
-            res.json({ status: 'success' });
-        } catch (err) {
-            res.status(500).json({ status: 'error', message: 'Erro ao salvar configurações' });
         }
     });
 

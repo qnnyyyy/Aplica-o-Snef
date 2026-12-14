@@ -35,22 +35,14 @@ function comparacao(valor) {
 
 function cartao(e) {
     const [classe, icone, rotulo, cor] = SITUACOES[e.status]
-    const percentual = e.capacity_percent
-
-    const lotacao = percentual === null
-        ? '<small class="vazio">Sem limite de lotação definido</small>'
-        : `<div class="barra"><div style="width:${Math.min(percentual, 100)}%;background:${percentual >= 100 ? '#D9534F' : percentual >= 80 ? '#e0a30b' : '#368D6D'}"></div></div>
-           <small class="vazio">${percentual}% do limite de ${numero(e.capacity)} pessoas</small>`
-
     return `<div class="card estacao ${e.status}">
         <div class="topo">
             <div><h3>${escapar(e.name)}</h3><small>${escapar(e.location || 'Endereço não informado')}</small></div>
             <span class="pill ${classe}"><i class="fa-solid ${icone}"></i> ${rotulo}</span>
         </div>
-        <div class="agora"><strong>${numero(e.people_now)}</strong><span>pessoas agora</span></div>
-        <div>${lotacao}</div>
         <div class="numeros">
             <div><span>Entradas</span><strong>${numero(e.total_in)}</strong></div>
+            <div><span>Saídas</span><strong>${numero(e.total_out)}</strong></div>
             <div><span>Câmeras</span><strong>${e.cameras_online}/${e.cameras_total}</strong></div>
             <div><span>vs. semana passada</span>${comparacao(e.versus_last_week)}</div>
         </div>
@@ -62,8 +54,8 @@ function cartao(e) {
 }
 
 function mostrar({ totals, stations }) {
-    el('kpi-agora').textContent = numero(totals.people_now)
     el('kpi-entradas').textContent = numero(totals.total_in)
+    el('kpi-saidas').textContent = numero(totals.total_out)
     el('kpi-cameras').textContent = `${totals.cameras_online} de ${totals.cameras_total}`
     el('kpi-atencao').textContent = `${totals.needing_attention} de ${totals.stations}`
     el('card-atencao').classList.toggle('alerta', totals.needing_attention > 0)

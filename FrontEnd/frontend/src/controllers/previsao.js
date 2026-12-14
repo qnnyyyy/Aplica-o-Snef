@@ -44,18 +44,6 @@ function mostrar(dados) {
 
     el('kpi-pico').textContent = dados.peak_hour === null ? '-' : hora(dados.peak_hour)
 
-    const lotacao = el('kpi-lotacao')
-    lotacao.textContent = numero(dados.max_occupancy)
-
-    const partes = []
-    if (dados.max_occupancy_hour !== null) partes.push(`por volta das ${hora(dados.max_occupancy_hour)}`)
-    if (dados.capacity) {
-        const percentual = Math.round(dados.max_occupancy / dados.capacity * 100)
-        partes.push(`${percentual}% do limite`)
-        lotacao.className = percentual >= 90 ? 'alerta' : ''
-    }
-    el('kpi-lotacao-detalhe').textContent = partes.join(', ')
-
     el('nota').textContent = `Previsão calculada pela média ${dados.weeks_used === 1 ? 'da última semana' : `das últimas ${dados.weeks_used} semanas`} no mesmo dia da semana.`
     desenhar(dados)
 }

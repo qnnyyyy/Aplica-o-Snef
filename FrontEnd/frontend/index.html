@@ -280,7 +280,6 @@
 
         #total-in { color: #28a745; }
         #total-out { color: #dc3545; }
-        #total-agora { color: var(--cor-azul-snef); }
 
         #camera-status-summary {
             font-size: 0.85em;
@@ -402,12 +401,6 @@
 
 <div id="dashboard-container">
     <div class="card">
-        <h2>Pessoas no Local Agora</h2>
-        <div class="metric-value" id="total-agora">0</div>
-        <p>Saldo de entradas menos saídas hoje.</p>
-    </div>
-
-    <div class="card">
         <h2>Total de Entrada (IN)</h2>
         <div class="metric-value" id="total-in">0</div>
         <p>Pessoas que entraram hoje.</p>
@@ -478,7 +471,6 @@
 
                 document.getElementById('total-in').innerText = totalIn;
                 document.getElementById('total-out').innerText = totalOut;
-                document.getElementById('total-agora').innerText = Math.max(0, totalIn - totalOut);
 
                 renderEvents();
 

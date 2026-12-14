@@ -353,8 +353,6 @@ module.exports = (dbPromise) => {
                 [req.tenantId]
             )
 
-            const [tenant] = await dbPromise.query('SELECT capacity_alert_threshold FROM tenants WHERE id = ?', [req.tenantId])
-
             const semanas = new Set(linhas.filter(l => l.dias_atras > 0).map(l => l.dias_atras)).size
             const previstoEntradas = Array(24).fill(0)
             const previstoSaidas = Array(24).fill(0)
@@ -374,16 +372,9 @@ module.exports = (dbPromise) => {
             const previsto = previstoEntradas.map((v, h) => Math.round(v + previstoSaidas[h]))
             const realizado = realEntradas.map((v, h) => h <= relogio.hora ? v + realSaidas[h] : null)
 
-            let acumulado = 0
-            const lotacaoPrevista = previstoEntradas.map((v, h) => {
-                acumulado = Math.max(0, acumulado + v - previstoSaidas[h])
-                return Math.round(acumulado)
-            })
-
             const somarAte = (lista) => lista.slice(0, relogio.hora).reduce((soma, v) => soma + (v || 0), 0)
             const esperadoAteAgora = somarAte(previsto)
             const feitoAteAgora = somarAte(realizado)
-            const maiorLotacao = Math.max(...lotacaoPrevista)
             const maiorMovimento = Math.max(...previsto)
 
             res.json({
@@ -394,16 +385,12 @@ module.exports = (dbPromise) => {
                     weeks_used: semanas,
                     expected: previsto,
                     actual: realizado,
-                    expected_occupancy: lotacaoPrevista,
                     expected_total: previsto.reduce((a, b) => a + b, 0),
                     actual_total: realizado.reduce((a, b) => a + (b || 0), 0),
                     deviation: esperadoAteAgora > 0
                         ? Math.round((feitoAteAgora - esperadoAteAgora) / esperadoAteAgora * 1000) / 10
                         : null,
-                    peak_hour: maiorMovimento > 0 ? previsto.indexOf(maiorMovimento) : null,
-                    max_occupancy: maiorLotacao,
-                    max_occupancy_hour: maiorLotacao > 0 ? lotacaoPrevista.indexOf(maiorLotacao) : null,
-                    capacity: tenant[0]?.capacity_alert_threshold || null
+                    peak_hour: maiorMovimento > 0 ? previsto.indexOf(maiorMovimento) : null
                 }
             })
         } catch (err) {
