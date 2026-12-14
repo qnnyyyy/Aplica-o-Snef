@@ -1,6 +1,10 @@
 const cron = require('node-cron')
+const path = require('path')
+const { pathToFileURL } = require('url')
 const ExcelJS = require('exceljs')
 const { transporter, logoAttachment } = require('../utils/mailer')
+
+const modulo = (nome) => import(pathToFileURL(path.join(__dirname, '../../../FrontEnd/frontend/src/relatorio', nome)).href)
 
 function start(dbPromise) {
     cron.schedule('0 8 * * 1', async () => {
@@ -26,7 +30,10 @@ async function enviarRelatoriosSemanais(dbPromise) {
             SELECT
                 rp.received_at AS event_time,
                 c.name AS camera_friendly_name,
+                c.camera_id AS camera_serial,
+                c.local_instalacao AS local,
                 IFNULL(z.name, 'Geral') AS zone,
+                IFNULL(rp.raw_json->>'$.Source', '') AS origem,
                 CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].In' AS UNSIGNED) AS total_in,
                 CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].Out' AS UNSIGNED) AS total_out
             FROM raw_payloads rp
@@ -38,7 +45,15 @@ async function enviarRelatoriosSemanais(dbPromise) {
 
         if (rows.length === 0) continue
 
-        const buffer = await gerarExcel(rows)
+        const [[anterior]] = await dbPromise.query(`
+            SELECT
+                IFNULL(SUM(CAST(raw_json->>'$.Data[0].CountingInfo[0].In' AS UNSIGNED)), 0) AS entradas,
+                IFNULL(SUM(CAST(raw_json->>'$.Data[0].CountingInfo[0].Out' AS UNSIGNED)), 0) AS saidas
+            FROM raw_payloads
+            WHERE tenant_id = ? AND received_at >= NOW() - INTERVAL 14 DAY AND received_at < NOW() - INTERVAL 7 DAY
+        `, [tenant.id])
+
+        const buffer = await gerarExcel(rows, tenant.name, { entradas: Number(anterior.entradas), saidas: Number(anterior.saidas) })
 
         for (const admin of admins) {
             await transporter.sendMail({
@@ -66,8 +81,37 @@ async function enviarRelatoriosSemanais(dbPromise) {
     }
 }
 
-async function gerarExcel(rows) {
-    const wb = new ExcelJS.Workbook()
+async function montarCompleto(rows, estacao, anterior) {
+    const { mapearLinha, resumir } = await modulo('dados.js')
+    const { montarLivro } = await modulo('excel.js')
+
+    const linhas = rows
+        .filter(r => !(r.origem === 'hikvision' && !Number(r.total_in) && !Number(r.total_out)))
+        .map(mapearLinha)
+        .sort((a, b) => a.momento - b.momento)
+
+    if (!linhas.length) return new ExcelJS.Workbook()
+
+    const agora = new Date()
+    const inicio = new Date(agora.getTime() - 7 * 86400000)
+
+    return montarLivro({
+        linhas,
+        resumo: resumir(linhas),
+        contexto: {
+            estacao,
+            periodo: `${inicio.toLocaleDateString('pt-BR')} a ${agora.toLocaleDateString('pt-BR')}`,
+            horario: 'O dia todo',
+            zona: 'Todas as Zonas',
+            camera: 'Todas as Câmeras',
+            geradoEm: agora.toLocaleString('pt-BR'),
+            anterior
+        }
+    }, ExcelJS)
+}
+
+async function gerarExcel(rows, estacao, anterior) {
+    const wb = await montarCompleto(rows, estacao, anterior)
     wb.creator = 'SNEF'
     const ws = wb.addWorksheet('Relatório Semanal')
 
@@ -108,4 +152,4 @@ async function gerarExcel(rows) {
     return wb.xlsx.writeBuffer()
 }
 
-module.exports = { start }
+module.exports = { start, gerarExcel }

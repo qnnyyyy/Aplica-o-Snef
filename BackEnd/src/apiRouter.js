@@ -104,15 +104,30 @@ module.exports = (dbPromise) => {
             params.push(req.tenantId);
 
             if (dateStart && dateStart.trim() !== '') {
-                const tsStart = timeStart && timeStart.trim() !== '' ? `${dateStart} ${timeStart}:00` : `${dateStart} 00:00:00`;
                 conditions.push('rp.received_at >= ?');
-                params.push(tsStart);
+                params.push(`${dateStart} 00:00:00`);
             }
 
             if (dateEnd && dateEnd.trim() !== '') {
-                const tsEnd = timeEnd && timeEnd.trim() !== '' ? `${dateEnd} ${timeEnd}:59` : `${dateEnd} 23:59:59`;
                 conditions.push('rp.received_at <= ?');
-                params.push(tsEnd);
+                params.push(`${dateEnd} 23:59:59`);
+            }
+
+            const de = timeStart && timeStart.trim() !== '' ? `${timeStart}:00` : null;
+            const ate = timeEnd && timeEnd.trim() !== '' ? `${timeEnd}:59` : null;
+
+            if (de && ate && timeStart > timeEnd) {
+                conditions.push('(TIME(rp.received_at) >= ? OR TIME(rp.received_at) <= ?)');
+                params.push(de, ate);
+            } else {
+                if (de) {
+                    conditions.push('TIME(rp.received_at) >= ?');
+                    params.push(de);
+                }
+                if (ate) {
+                    conditions.push('TIME(rp.received_at) <= ?');
+                    params.push(ate);
+                }
             }
 
             if (zone && zone !== "") {
@@ -135,6 +150,7 @@ module.exports = (dbPromise) => {
                     c.name AS camera_friendly_name,
                     c.camera_id AS camera_serial,
                     IFNULL(z.name, 'Geral') AS zone,
+                    c.local_instalacao AS local,
                     CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].In' AS UNSIGNED) AS total_in,
                     CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].Out' AS UNSIGNED) AS total_out
                 FROM raw_payloads rp

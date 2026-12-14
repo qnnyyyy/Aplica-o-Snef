@@ -229,13 +229,28 @@
             text-align: center;
         }
 
+        #atalhos { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 15px; }
+        .atalho, #btn-limpar { border: 1.5px solid var(--cor-azul-snef); background: #fff; color: var(--cor-azul-snef); border-radius: 20px; padding: 7px 15px; cursor: pointer; font-family: 'Montserrat', sans-serif; font-weight: 600; font-size: 0.82em; }
+        .atalho.atual { background: var(--cor-azul-snef); color: #fff; }
+        #btn-limpar { border-color: var(--cor-borda-detalhe); color: #666; margin-left: auto; }
+        #cartoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 15px; }
+        @media (min-width: 800px) { #cartoes { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+        .cartao { background: #eaf5f0; border-radius: 8px; padding: 12px; text-align: center; min-width: 0; }
+        .cartao small { display: block; text-transform: uppercase; font-size: 0.68em; font-weight: 700; color: #666; }
+        .cartao strong { display: block; font-size: 1.5em; color: #1F5C46; margin: 4px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .cartao.entradas strong { color: #2E8B57; }
+        .cartao.saidas strong { color: #C0392B; }
+        .cartao span { font-size: 0.72em; color: #666; }
+        .graficos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 450px), 1fr)); gap: 12px; margin-top: 12px; }
+        .grafico { position: relative; height: 300px; border: 1px solid var(--cor-borda-detalhe); border-radius: 8px; padding: 8px; }
+        #aviso-limite { color: #b3261e; font-weight: 600; font-size: 0.85em; }
+
         @media (min-width: 768px) {
             body { padding: 20px; }
             #header-snef { flex-direction: row; justify-content: space-between; }
             #header-snef h1 { position: absolute; left: 50%; transform: translateX(-50%); font-size: 2.2em; order: 0; }
             #btn-apply-filters { grid-column: auto; width: auto; align-self: flex-end; }
             #btn-export-full-report { width: auto; }
-            #total-results-summary { text-align: left; }
         }
     </style>
     <script type="module" src="./src/session.js"></script>
@@ -253,11 +268,20 @@
 
 <div id="reports-container">
     <h2>Filtros de Relatório</h2>
+    <div id="atalhos">
+        <button type="button" class="atalho" data-periodo="hoje">Hoje</button>
+        <button type="button" class="atalho" data-periodo="ontem">Ontem</button>
+        <button type="button" class="atalho" data-periodo="semana">Últimos 7 dias</button>
+        <button type="button" class="atalho" data-periodo="trinta">Últimos 30 dias</button>
+        <button type="button" class="atalho" data-periodo="mes">Este mês</button>
+        <button type="button" class="atalho" data-periodo="tudo">Tudo</button>
+        <button type="button" id="btn-limpar"><i class="fa-solid fa-eraser"></i> Limpar filtros</button>
+    </div>
     <div id="filter-section">
         <div class="filter-group"><label>Data Inicial</label><input type="date" id="date-start"></div>
         <div class="filter-group"><label>Data Final</label><input type="date" id="date-end"></div>
-        <div class="filter-group"><label>Hora Inicial</label><input type="time" id="time-start"></div>
-        <div class="filter-group"><label>Hora Final</label><input type="time" id="time-end"></div>
+        <div class="filter-group"><label>Horário do dia: de</label><input type="time" id="time-start"></div>
+        <div class="filter-group"><label>Horário do dia: até</label><input type="time" id="time-end"></div>
         
         <div class="filter-group">
             <label>Zona</label>
@@ -271,10 +295,7 @@
         <button id="btn-apply-filters" disabled>Gerar Relatório</button>
     </div>
 
-    <div id="total-results-summary">
-        Total Entradas: <span id="report-total-in" class="direction-IN">0</span> | 
-        Total Saídas: <span id="report-total-out" class="direction-OUT">0</span>
-    </div>
+    <p id="aviso-limite" style="display:none">A consulta bateu o limite de 20.000 registros. Diminua o período para ver tudo.</p>
 
     <p id="loading-message">Carregando filtros...</p>
 
@@ -282,6 +303,14 @@
         <button id="btn-export-selected" disabled><i class="fa-solid fa-file-arrow-down"></i> Exportar Selecionados (<span id="selected-count">0</span>)</button>
         <button id="btn-export-full-report"><i class="fa-solid fa-file-excel"></i> Exportar Tabela Completa (.xlsx)</button>
         <button id="btn-export-pdf"><i class="fa-solid fa-file-pdf"></i> Exportar PDF</button>
+    </div>
+
+    <div id="resumo" style="display:none">
+        <div id="cartoes"></div>
+        <div class="graficos">
+            <div class="grafico"><canvas id="grafico-hora"></canvas></div>
+            <div class="grafico"><canvas id="grafico-camera"></canvas></div>
+        </div>
     </div>
 
     <div class="table-responsive">

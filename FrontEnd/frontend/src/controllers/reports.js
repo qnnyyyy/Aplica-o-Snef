@@ -1,4 +1,15 @@
+import { mapearLinha, resumir, indicadores } from '../relatorio/dados.js'
+import { imagens, porHora, porCamera } from '../relatorio/graficos.js'
+import { gerarExcel } from '../relatorio/excel.js'
+import { gerarPdf } from '../relatorio/pdf.js'
+import logoUrl from '../assets/snef_fr.jpg'
+
 const API_BASE_URL = '/api';
+const LIMITE = 20000;
+
+const escapar = (texto) => String(texto ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[c]))
 
 const elements = {
     btnApply: document.getElementById('btn-apply-filters'),
@@ -6,8 +17,6 @@ const elements = {
     zone: document.getElementById('zone-select'),
     camera: document.getElementById('camera-select'),
     table: document.getElementById('results-table'),
-    totalIn: document.getElementById('report-total-in'),
-    totalOut: document.getElementById('report-total-out'),
     exportToolbar: document.getElementById('export-toolbar'),
     btnExport: document.getElementById('btn-export-full-report'),
     btnExportSelected: document.getElementById('btn-export-selected'),
@@ -21,11 +30,18 @@ let allZones = [];
 let allCameras = [];
 let currentReportData = [];
 let selectedRows = new Set();
-
-const CORES = { primaria: '368D6D', entradas: '28a745', saidas: 'dc3545' };
+let consulta = null;
+let anterior = null;
+let estacao = 'SNEF';
+const graficosDaTela = [];
 
 async function carregarFiltros() {
     const token = localStorage.getItem('token');
+    fetch(`${API_BASE_URL}/tenant-info`, { headers: { 'Authorization': `Bearer ${token}` } })
+        .then(r => r.json())
+        .then(r => { estacao = r.data?.tenant?.name || estacao })
+        .catch(() => {});
+
     try {
         const response = await fetch(`${API_BASE_URL}/reports/filters`, {
             headers: { 'Authorization': `Bearer ${token}` }
@@ -67,45 +83,110 @@ function atualizarDropdowns(resetSelection = false) {
     if (!resetSelection && currentCam) elements.camera.value = currentCam;
 }
 
+const valorDe = (id) => document.getElementById(id).value || ''
+
+const isoLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+const somarDias = (iso, dias) => {
+    const data = new Date(iso + 'T12:00:00')
+    data.setDate(data.getDate() + dias)
+    return isoLocal(data)
+}
+
+function lerFiltros() {
+    return {
+        dateStart: valorDe('date-start'),
+        dateEnd: valorDe('date-end'),
+        timeStart: valorDe('time-start'),
+        timeEnd: valorDe('time-end'),
+        zone: elements.zone.value || '',
+        camera: elements.camera.value || ''
+    }
+}
+
+async function consultar(filtros) {
+    const response = await fetch(`${API_BASE_URL}/reports?${new URLSearchParams(filtros)}`, {
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+
+    const result = await response.json();
+    if (result.status !== 'success') throw new Error(result.message || 'Erro na resposta do servidor');
+    return result.data.details || [];
+}
+
+async function totaisDoPeriodoAnterior(filtros) {
+    const { dateStart, dateEnd } = filtros
+    if (!dateStart || !dateEnd || dateEnd < dateStart) return null
+
+    const duracao = Math.round((new Date(dateEnd) - new Date(dateStart)) / 86400000) + 1
+    const linhas = await consultar({ ...filtros, dateStart: somarDias(dateStart, -duracao), dateEnd: somarDias(dateStart, -1) })
+    const { entradas, saidas } = resumir(linhas.map(mapearLinha))
+    return { entradas, saidas }
+}
+
+function descrever(filtros) {
+    const br = (iso) => iso.split('-').reverse().join('/')
+    const { dateStart, dateEnd, timeStart, timeEnd } = filtros
+
+    let periodo = 'Todo o período'
+    if (dateStart && dateEnd) periodo = dateStart === dateEnd ? br(dateStart) : `${br(dateStart)} a ${br(dateEnd)}`
+    else if (dateStart) periodo = `A partir de ${br(dateStart)}`
+    else if (dateEnd) periodo = `Até ${br(dateEnd)}`
+
+    const horario = timeStart || timeEnd ? `das ${timeStart || '00:00'} às ${timeEnd || '23:59'}, em cada dia` : 'O dia todo'
+
+    return {
+        periodo,
+        horario,
+        zona: elements.zone.selectedOptions[0]?.textContent || 'Todas as Zonas',
+        camera: elements.camera.selectedOptions[0]?.textContent || 'Todas as Câmeras'
+    }
+}
+
 async function buscarRelatorio() {
-    const token = localStorage.getItem('token');
-    
     elements.btnApply.disabled = true;
     elements.btnApply.textContent = "Buscando...";
 
-    const params = new URLSearchParams({
-        dateStart: document.getElementById('date-start').value || '',
-        dateEnd: document.getElementById('date-end').value || '',
-        timeStart: document.getElementById('time-start').value || '',
-        timeEnd: document.getElementById('time-end').value || '',
-        zone: elements.zone.value || '',
-        camera: elements.camera.value || ''
-    });
+    const filtros = lerFiltros()
+    const descricao = descrever(filtros)
 
     try {
-        const response = await fetch(`${API_BASE_URL}/reports?${params}`, {
-            headers: { 'Authorization': `Bearer ${token}` }
-        });
-        
-        if (!response.ok) {
-            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-        }
-        
-        const result = await response.json();
-        
-        if (result.status === 'success') {
-            currentReportData = result.data.details || [];
-            renderizarTabela(currentReportData);
-        } else {
-            throw new Error(result.message || 'Erro na resposta do servidor');
-        }
+        const [dados, totais] = await Promise.all([consultar(filtros), totaisDoPeriodoAnterior(filtros).catch(() => null)])
+        currentReportData = dados;
+        anterior = totais;
+        consulta = descricao;
+        renderizarTabela(currentReportData);
+        renderizarResumo(currentReportData);
     } catch (err) {
         console.error('Erro na busca:', err);
         alert("Erro ao buscar dados: " + err.message);
-        elements.tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:red;">Erro: ${err.message}</td></tr>`;
+        elements.tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:red;">Erro: ${escapar(err.message)}</td></tr>`;
     } finally {
         elements.btnApply.disabled = false;
         elements.btnApply.textContent = "Gerar Relatório";
+    }
+}
+
+function renderizarResumo(dados) {
+    const area = document.getElementById('resumo')
+    graficosDaTela.splice(0).forEach(g => g.destroy())
+    area.style.display = dados.length ? 'block' : 'none'
+    document.getElementById('aviso-limite').style.display = dados.length >= LIMITE ? 'block' : 'none'
+    if (!dados.length) return
+
+    const resumo = resumir(dados.map(mapearLinha))
+    document.getElementById('cartoes').innerHTML = indicadores(resumo, anterior).map(i => `
+        <div class="cartao ${i.cor || ''}">
+            <small>${escapar(i.rotulo)}</small>
+            <strong>${escapar(i.valor)}</strong>
+            <span>${escapar(i.detalhe)}</span>
+        </div>`).join('')
+
+    for (const [id, montar] of [['grafico-hora', porHora], ['grafico-camera', porCamera]]) {
+        const configuracao = montar(resumo)
+        configuracao.options.maintainAspectRatio = false
+        graficosDaTela.push(new window.Chart(document.getElementById(id), configuracao))
     }
 }
 
@@ -116,38 +197,28 @@ function renderizarTabela(dados) {
     selectedRows.clear();
     atualizarBarraSelecao();
 
-    let somaIn = 0, somaOut = 0;
-
     if (dados.length === 0) {
         elements.tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#999;">Nenhum registro encontrado</td></tr>';
-        elements.totalIn.textContent = '0';
-        elements.totalOut.textContent = '0';
         return;
     }
 
     elements.tbody.innerHTML = dados.map((row, index) => {
         const valIn = parseInt(row.total_in) || 0;
         const valOut = parseInt(row.total_out) || 0;
-        somaIn += valIn;
-        somaOut += valOut;
-
         const dataFmt = new Date(row.event_time).toLocaleString('pt-BR');
 
         return `
             <tr data-index="${index}">
                 <td><input type="checkbox" class="row-check" data-index="${index}"></td>
                 <td>${dataFmt}</td>
-                <td>${row.camera_friendly_name} (${row.camera_serial || 'S/N'})</td>
-                <td>${row.zone}</td>
+                <td>${escapar(row.camera_friendly_name)} (${escapar(row.camera_serial || 'S/N')})</td>
+                <td>${escapar(row.zone)}</td>
                 <td class="direction-IN">${valIn}</td>
                 <td class="direction-OUT">${valOut}</td>
                 <td><button class="btn-export-row" onclick="exportarLinha(${index})">Exportar</button></td>
             </tr>
         `;
     }).join('');
-
-    elements.totalIn.textContent = somaIn;
-    elements.totalOut.textContent = somaOut;
 
     elements.checkAll.checked = false;
     elements.checkAll.indeterminate = false;
@@ -192,275 +263,127 @@ elements.checkAll.addEventListener('change', () => {
 elements.zone.addEventListener('change', () => atualizarDropdowns(false));
 elements.btnApply.addEventListener('click', buscarRelatorio);
 
-function mapearLinha(row) {
-    const momento = new Date(row.event_time);
+const linhasSelecionadas = () => [...selectedRows].sort((a, b) => a - b).map(i => currentReportData[i])
+
+let logo = null
+
+async function carregarLogo() {
+    if (logo) return logo
+    try {
+        const arquivo = await (await fetch(logoUrl)).blob()
+        logo = await new Promise(resolve => {
+            const leitor = new FileReader()
+            leitor.onload = () => resolve(leitor.result)
+            leitor.readAsDataURL(arquivo)
+        })
+    } catch {
+        logo = null
+    }
+    return logo
+}
+
+async function prepararRelatorio(dados, completo) {
+    const linhas = dados.map(mapearLinha).sort((a, b) => a.momento - b.momento)
+    const resumo = resumir(linhas)
 
     return {
-        momento,
-        dataHora: momento.toLocaleString('pt-BR'),
-        data: momento.toLocaleDateString('pt-BR'),
-        hora: `${String(momento.getHours()).padStart(2, '0')}:00`,
-        camera: row.camera_friendly_name,
-        serial: row.camera_serial || 'S/N',
-        zona: row.zone,
-        entradas: parseInt(row.total_in) || 0,
-        saidas: parseInt(row.total_out) || 0
-    };
-}
-
-window.exportarLinha = (index) => {
-    exportarExcel([mapearLinha(currentReportData[index])], 'Individual');
-};
-
-elements.btnExport.addEventListener('click', () => {
-    exportarExcel(currentReportData.map(mapearLinha), 'Completo');
-});
-
-elements.btnExportSelected.addEventListener('click', () => {
-    const linhas = [...selectedRows].sort((a, b) => a - b).map(i => mapearLinha(currentReportData[i]));
-    exportarExcel(linhas, 'Selecionados');
-});
-
-function agruparPorHora(linhas) {
-    const grupos = new Map();
-
-    [...linhas].sort((a, b) => a.momento - b.momento).forEach(linha => {
-        const chave = [linha.data, linha.hora, linha.camera, linha.serial].join('|');
-        const grupo = grupos.get(chave) || { ...linha, entradas: 0, saidas: 0 };
-        grupo.entradas += linha.entradas;
-        grupo.saidas += linha.saidas;
-        grupos.set(chave, grupo);
-    });
-
-    return [...grupos.values()];
-}
-
-function montarAba(wb, nome, colunas, linhas) {
-    const todas = [...colunas, { titulo: 'Entradas', chave: 'entradas', largura: 12 }, { titulo: 'Saídas', chave: 'saidas', largura: 12 }];
-    const ws = wb.addWorksheet(nome, { views: [{ state: 'frozen', ySplit: 3 }] });
-    const borda = { style: 'thin', color: { argb: 'FFE0E0E0' } };
-    const primeira = 4;
-    const ultima = primeira + linhas.length - 1;
-
-    todas.forEach((coluna, i) => { ws.getColumn(i + 1).width = coluna.largura; });
-
-    ws.getCell('A1').value = 'TOTAL';
-    ws.getCell('A1').font = { bold: true, size: 12 };
-    ws.getCell('C1').value = 'Filtre pela seta de cada coluna (ex: Hora). O total acompanha o filtro.';
-    ws.getCell('C1').font = { italic: true, color: { argb: 'FF777777' } };
-
-    // SUBTOTAL só soma o que está aparecendo, então o total muda junto com o filtro
-    ['entradas', 'saidas'].forEach((chave, i) => {
-        const coluna = colunas.length + 1 + i;
-        const letra = ws.getColumn(coluna).letter;
-        const celula = ws.getCell(1, coluna);
-        celula.value = {
-            formula: `SUBTOTAL(109,${letra}${primeira}:${letra}${ultima})`,
-            result: linhas.reduce((soma, l) => soma + l[chave], 0)
-        };
-        celula.font = { bold: true, size: 12, color: { argb: `FF${CORES[chave]}` } };
-        celula.alignment = { horizontal: 'center' };
-    });
-
-    const cabecalho = ws.getRow(3);
-    cabecalho.height = 24;
-    todas.forEach((coluna, i) => {
-        const celula = cabecalho.getCell(i + 1);
-        celula.value = coluna.titulo;
-        celula.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 11 };
-        celula.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: `FF${CORES.primaria}` } };
-        celula.alignment = { vertical: 'middle', horizontal: 'center' };
-    });
-
-    linhas.forEach((linha, indice) => {
-        const row = ws.getRow(primeira + indice);
-
-        todas.forEach((coluna, i) => {
-            const celula = row.getCell(i + 1);
-            celula.value = linha[coluna.chave];
-            celula.border = { top: borda, left: borda, bottom: borda, right: borda };
-            if (indice % 2) celula.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF4F7F9' } };
-            if (coluna.chave === 'entradas' || coluna.chave === 'saidas') {
-                celula.font = { bold: true, color: { argb: `FF${CORES[coluna.chave]}` } };
-                celula.alignment = { horizontal: 'center' };
-            }
-        });
-    });
-
-    ws.autoFilter = { from: { row: 3, column: 1 }, to: { row: ultima, column: todas.length } };
-
-    return ws;
-}
-
-function descreverFiltros() {
-    const dataInicio = document.getElementById('date-start').value;
-    const dataFim = document.getElementById('date-end').value;
-    const horaInicio = document.getElementById('time-start').value;
-    const horaFim = document.getElementById('time-end').value;
-    const formatar = (iso) => iso ? iso.split('-').reverse().join('/') : '';
-
-    let periodo = 'Todo o período';
-    if (dataInicio || dataFim) {
-        periodo = `${formatar(dataInicio) || 'início'}${horaInicio ? ' ' + horaInicio : ''} a ${formatar(dataFim) || 'hoje'}${horaFim ? ' ' + horaFim : ''}`;
-    }
-
-    const zona = elements.zone.selectedOptions[0]?.textContent || 'Todas as Zonas';
-    const camera = elements.camera.selectedOptions[0]?.textContent || 'Todas as Câmeras';
-
-    return { periodo, zona, camera };
-}
-
-function exportarPdf() {
-    if (!window.jspdf) {
-        alert('Biblioteca de PDF não carregada. Verifique sua conexão e tente novamente.');
-        return;
-    }
-
-    const linhas = selectedRows.size
-        ? [...selectedRows].sort((a, b) => a - b).map(i => mapearLinha(currentReportData[i]))
-        : currentReportData.map(mapearLinha);
-
-    if (!linhas.length) {
-        alert('Nenhum dado para exportar.');
-        return;
-    }
-
-    const { jsPDF } = window.jspdf;
-    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-    const { periodo, zona, camera } = descreverFiltros();
-    const totalEntradas = linhas.reduce((soma, l) => soma + l.entradas, 0);
-    const totalSaidas = linhas.reduce((soma, l) => soma + l.saidas, 0);
-
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(18);
-    doc.setTextColor(54, 141, 109);
-    doc.text('SNEF', 14, 18);
-
-    doc.setFontSize(13);
-    doc.setTextColor(51, 51, 51);
-    doc.text('Relatório de contagem de pessoas', 14, 26);
-
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9.5);
-    doc.setTextColor(100, 100, 100);
-    doc.text(`Período: ${periodo}`, 14, 33);
-    doc.text(`Zona: ${zona}   |   Câmera: ${camera}`, 14, 38);
-    doc.text(`Gerado em ${new Date().toLocaleString('pt-BR')}`, 14, 43);
-
-    doc.autoTable({
-        startY: 49,
-        head: [['Data/Hora', 'Câmera', 'Serial', 'Zona', { content: 'Entradas', styles: { halign: 'right' } }, { content: 'Saídas', styles: { halign: 'right' } }]],
-        body: linhas.map(l => [l.dataHora, l.camera, l.serial, l.zona, l.entradas, l.saidas]),
-        foot: [['', '', '', 'Total', { content: String(totalEntradas), styles: { halign: 'right' } }, { content: String(totalSaidas), styles: { halign: 'right' } }]],
-        styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2 },
-        headStyles: { fillColor: [54, 141, 109], textColor: 255 },
-        footStyles: { fillColor: [241, 244, 246], textColor: [51, 51, 51], fontStyle: 'bold' },
-        alternateRowStyles: { fillColor: [247, 250, 249] },
-        columnStyles: { 4: { halign: 'right' }, 5: { halign: 'right' } },
-        didDrawPage: () => {
-            const pagina = doc.internal.getNumberOfPages();
-            doc.setFontSize(8);
-            doc.setTextColor(150, 150, 150);
-            doc.text(`Página ${pagina}`, doc.internal.pageSize.getWidth() - 14, doc.internal.pageSize.getHeight() - 8, { align: 'right' });
+        linhas,
+        resumo,
+        graficos: imagens(resumo),
+        logo: await carregarLogo(),
+        contexto: {
+            ...consulta,
+            estacao,
+            geradoEm: new Date().toLocaleString('pt-BR'),
+            anterior: completo ? anterior : null,
+            aviso: currentReportData.length >= LIMITE ? `Atenção: a consulta bateu o limite de ${LIMITE.toLocaleString('pt-BR')} registros. Diminua o período.` : ''
         }
-    });
-
-    doc.save(`Relatorio_SNEF_${new Date().toISOString().slice(0, 10)}.pdf`);
+    }
 }
 
-elements.btnExportPdf.addEventListener('click', exportarPdf);
-
-async function gerarGraficoBuffer(json) {
-    const porCamera = new Map();
-    json.forEach(row => {
-        const atual = porCamera.get(row.camera) || { entradas: 0, saidas: 0 };
-        atual.entradas += row.entradas;
-        atual.saidas += row.saidas;
-        porCamera.set(row.camera, atual);
-    });
-
-    const labels = [...porCamera.keys()];
-    const canvas = document.createElement('canvas');
-    canvas.width = 760;
-    canvas.height = 380;
-
-    const chart = new Chart(canvas.getContext('2d'), {
-        type: 'bar',
-        data: {
-            labels,
-            datasets: [
-                { label: 'Entradas', data: labels.map(l => porCamera.get(l).entradas), backgroundColor: `#${CORES.entradas}` },
-                { label: 'Saídas', data: labels.map(l => porCamera.get(l).saidas), backgroundColor: `#${CORES.saidas}` }
-            ]
-        },
-        options: {
-            responsive: false,
-            animation: false,
-            plugins: { title: { display: true, text: 'Entradas x Saídas por Câmera' } },
-            scales: { y: { beginAtZero: true } }
-        }
-    });
-
-    await new Promise(resolve => setTimeout(resolve, 50));
-    const dataUrl = canvas.toDataURL('image/png');
-    chart.destroy();
-
-    return dataUrl;
+const nomeDoArquivo = (extensao) => {
+    const limpo = (texto) => texto.normalize('NFD').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-')
+    return `SNEF_${limpo(estacao)}_${limpo(consulta.periodo.replace(/\//g, '-'))}.${extensao}`
 }
 
-async function exportarExcel(json, prefixo) {
-    if (typeof ExcelJS === 'undefined') {
-        alert('Biblioteca de exportação não carregada. Verifique sua conexão e tente novamente.');
-        return;
+async function exportar(formato, dados, botao, completo) {
+    const biblioteca = formato === 'xlsx' ? window.ExcelJS : window.jspdf
+    if (!biblioteca || !window.Chart) {
+        alert('Biblioteca de exportação não carregada. Verifique sua conexão e tente novamente.')
+        return
+    }
+    if (!dados.length) {
+        alert('Nenhum dado para exportar.')
+        return
     }
 
-    if (!json.length) {
-        alert('Nenhum dado para exportar.');
-        return;
-    }
-
-    const wb = new ExcelJS.Workbook();
-    wb.creator = 'SNEF';
-    wb.created = new Date();
-
-    montarAba(wb, 'Por hora', [
-        { titulo: 'Data', chave: 'data', largura: 14 },
-        { titulo: 'Hora', chave: 'hora', largura: 10 },
-        { titulo: 'Câmera', chave: 'camera', largura: 28 },
-        { titulo: 'Zona', chave: 'zona', largura: 20 }
-    ], agruparPorHora(json));
-
-    const ws = montarAba(wb, 'Registros', [
-        { titulo: 'Data', chave: 'data', largura: 14 },
-        { titulo: 'Hora', chave: 'hora', largura: 10 },
-        { titulo: 'Data/Hora', chave: 'dataHora', largura: 21 },
-        { titulo: 'Câmera', chave: 'camera', largura: 28 },
-        { titulo: 'Serial', chave: 'serial', largura: 18 },
-        { titulo: 'Zona', chave: 'zona', largura: 20 }
-    ], json);
-
+    if (botao) botao.disabled = true
     try {
-        const imageBase64 = await gerarGraficoBuffer(json);
-        const imageId = wb.addImage({ base64: imageBase64, extension: 'png' });
-        ws.addImage(imageId, {
-            tl: { col: 9, row: 2 },
-            ext: { width: 500, height: 250 }
-        });
+        const relatorio = await prepararRelatorio(dados, completo)
+
+        if (formato === 'pdf') {
+            gerarPdf(relatorio).save(nomeDoArquivo('pdf'))
+            return
+        }
+
+        const blob = new Blob([await gerarExcel(relatorio)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = nomeDoArquivo('xlsx')
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        URL.revokeObjectURL(url)
     } catch (err) {
-        console.warn('Não foi possível gerar o gráfico no Excel:', err);
+        console.error('Erro ao exportar:', err)
+        alert('Não foi possível gerar o arquivo: ' + err.message)
+    } finally {
+        if (botao) botao.disabled = false
+        atualizarBarraSelecao()
     }
-
-    const buffer = await wb.xlsx.writeBuffer();
-    const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    const url = URL.createObjectURL(blob);
-
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `SNEF_${prefixo}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
 }
+
+window.exportarLinha = (index) => exportar('xlsx', [currentReportData[index]], null, false)
+
+elements.btnExport.addEventListener('click', () => exportar('xlsx', currentReportData, elements.btnExport, true))
+elements.btnExportSelected.addEventListener('click', () => exportar('xlsx', linhasSelecionadas(), elements.btnExportSelected, false))
+elements.btnExportPdf.addEventListener('click', () => {
+    const marcadas = selectedRows.size > 0
+    exportar('pdf', marcadas ? linhasSelecionadas() : currentReportData, elements.btnExportPdf, !marcadas)
+})
+
+const ATALHOS = {
+    hoje: (hoje) => [hoje, hoje],
+    ontem: (hoje) => [somarDias(hoje, -1), somarDias(hoje, -1)],
+    semana: (hoje) => [somarDias(hoje, -6), hoje],
+    trinta: (hoje) => [somarDias(hoje, -29), hoje],
+    mes: (hoje) => [hoje.slice(0, 8) + '01', hoje],
+    tudo: () => ['', '']
+}
+
+function marcarAtalho(botao) {
+    document.querySelectorAll('.atalho').forEach(a => a.classList.toggle('atual', a === botao))
+}
+
+document.getElementById('atalhos').addEventListener('click', (e) => {
+    const botao = e.target.closest('.atalho')
+    if (!botao || elements.btnApply.disabled) return
+
+    const [inicio, fim] = ATALHOS[botao.dataset.periodo](isoLocal(new Date()))
+    document.getElementById('date-start').value = inicio
+    document.getElementById('date-end').value = fim
+    marcarAtalho(botao)
+    buscarRelatorio()
+})
+
+for (const id of ['date-start', 'date-end']) document.getElementById(id).addEventListener('change', () => marcarAtalho(null))
+
+document.getElementById('btn-limpar').addEventListener('click', () => {
+    for (const id of ['date-start', 'date-end', 'time-start', 'time-end']) document.getElementById(id).value = ''
+    elements.zone.value = ''
+    atualizarDropdowns(true)
+    marcarAtalho(null)
+})
 
 document.addEventListener('DOMContentLoaded', carregarFiltros);

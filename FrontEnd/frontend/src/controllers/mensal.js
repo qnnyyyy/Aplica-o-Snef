@@ -1,3 +1,7 @@
+import { mapearLinha, resumir, numero as formatar } from '../relatorio/dados.js'
+import { imagens } from '../relatorio/graficos.js'
+import { secao, grafico as figura, tabela, mapaDeCalor, rodapes } from '../relatorio/pdf.js'
+
 const API_URL = '/api/analytics/monthly'
 const token = localStorage.getItem('token')
 const VERDE = [54, 141, 109]
@@ -88,7 +92,39 @@ async function carregar() {
     }
 }
 
-function baixarPdf() {
+async function registrosDoMes(mes) {
+    const [ano, m] = mes.split('-').map(Number)
+    const filtros = new URLSearchParams({ dateStart: `${mes}-01`, dateEnd: `${mes}-${new Date(ano, m, 0).getDate()}` })
+    const res = await fetch(`/api/reports?${filtros}`, { headers: { 'Authorization': `Bearer ${token}` } })
+    const result = await res.json()
+    if (!res.ok) throw new Error(result.message)
+    return (result.data.details || []).map(mapearLinha)
+}
+
+function detalhar(doc, linhas) {
+    const resumo = resumir(linhas)
+    const graficos = imagens(resumo)
+
+    doc.addPage()
+    let y = figura(doc, graficos.hora, 16)
+    y = figura(doc, graficos.camera, y)
+
+    y = secao(doc, 'Por câmera', y)
+    y = tabela(doc, y,
+        [{ titulo: 'Câmera' }, { titulo: 'Zona' }, { titulo: 'Entradas', numero: true }, { titulo: 'Saídas', numero: true }, { titulo: '% entradas', numero: true }],
+        resumo.cameras.map(c => [c.camera, c.zona, formatar(c.entradas), formatar(c.saidas), formatar(c.parte * 100) + '%']),
+        ['Total', '', formatar(resumo.entradas), formatar(resumo.saidas), ''])
+
+    y = secao(doc, 'Dia a dia', y)
+    y = tabela(doc, y,
+        [{ titulo: 'Data' }, { titulo: 'Semana' }, { titulo: 'Entradas', numero: true }, { titulo: 'Saídas', numero: true }, { titulo: 'Saldo', numero: true }],
+        resumo.dias.map(d => [d.diaBr, d.semana, formatar(d.entradas), formatar(d.saidas), formatar(d.entradas - d.saidas)]),
+        ['Total', '', formatar(resumo.entradas), formatar(resumo.saidas), formatar(resumo.saldo)])
+
+    mapaDeCalor(doc, resumo, y)
+}
+
+async function baixarPdf() {
     if (!window.jspdf || !relatorio) {
         alert('Biblioteca de PDF não carregada. Verifique sua conexão e tente novamente.')
         return
@@ -159,6 +195,14 @@ function baixarPdf() {
             : [['Nenhuma queda registrada no mês', '', '']]
     })
 
+    try {
+        const linhas = await registrosDoMes(relatorio.month)
+        if (linhas.length) detalhar(doc, linhas)
+    } catch (err) {
+        alert('O PDF saiu sem o detalhamento: ' + err.message)
+    }
+
+    rodapes(doc, `SNEF · ${relatorio.station} · ${nomeDoMes(relatorio.month)}`)
     doc.save(`Relatorio_mensal_SNEF_${relatorio.month}.pdf`)
 }
 
