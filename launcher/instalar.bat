@@ -1,5 +1,6 @@
 @echo off
 cd /d "%~dp0"
+taskkill /IM SnefCount.exe /T /F >nul 2>&1
 "%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /out:SnefCount.exe /win32icon:snef.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll SnefCount.cs
 if errorlevel 1 (
     pause
