@@ -1,3 +1,5 @@
+import { ligarImagem } from '../aoVivo.js'
+
 const editModal = document.getElementById('editModal')
 const editForm = document.getElementById('editForm')
 const videoModal = document.getElementById('videoModal')
@@ -6,7 +8,6 @@ const token = localStorage.getItem('token')
 
 let camerasCarregadas = []
 let zonasCarregadas = []
-let cameraDoVideo = null
 let trechoAtual = null
 let timerVideos = null
 
@@ -123,6 +124,7 @@ async function prepareModal(camera) {
     campo('editBrand').value = camera?.brand || 'hikvision'
     campo('editName').value = camera?.name || ''
     campo('editLocation').value = camera?.location || ''
+    campo('editPlace').value = camera?.local_instalacao || ''
     campo('editUser').value = camera?.camera_user || (nova ? 'admin' : '')
     campo('editPassword').value = ''
     campo('editPassword').placeholder = nova ? '' : 'Deixe em branco para manter a atual'
@@ -167,6 +169,7 @@ editForm.onsubmit = async (e) => {
         brand: campo('editBrand').value,
         name: campo('editName').value.trim(),
         location: campo('editLocation').value.trim(),
+        local_instalacao: campo('editPlace').value.trim(),
         camera_user: campo('editUser').value.trim(),
         camera_password: campo('editPassword').value,
         model: campo('editModel').value.trim(),
@@ -191,47 +194,195 @@ const hora = (data) => new Date(data).toLocaleTimeString('pt-BR', { hour: '2-dig
 
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`
 
+const ROTULOS = { recente: 'Última hora', arquivada: 'Arquivada', guardada: 'Guardada' }
+
+const dataCurta = (dia) => dia.split('-').reverse().join('/')
+
+let doDia = []
+const pastasFechadas = new Set()
+
+const horas = (primeiro) => Array.from({ length: 24 }, (_, h) =>
+    `<option value="${h}" ${h === primeiro ? 'selected' : ''}>${String(h).padStart(2, '0')}h</option>`
+).join('')
+
+function filtrarTrechos() {
+    const de = Number(campo('filtroDe').value)
+    const ate = Number(campo('filtroAte').value)
+    const estado = campo('filtroEstado').value
+    const soMovimento = campo('filtroMovimento').checked
+
+    return doDia.filter(t => {
+        const hora = new Date(t.inicio).getHours()
+        return hora >= de && hora <= ate && (!estado || t.estado === estado) && (!soMovimento || t.entradas + t.saidas > 0)
+    })
+}
+
+const contagem = (lista) =>
+    `${plural(lista.reduce((s, t) => s + t.entradas, 0), 'entrada', 'entradas')} · ${plural(lista.reduce((s, t) => s + t.saidas, 0), 'saída', 'saídas')}`
+
+function linhaDoTrecho(t) {
+    const chave = `${t.cameraId}|${t.inicio}`
+    const botao = t.estado === 'recente' ? '' : `
+        <button type="button" class="btn-guardar" data-camera="${t.cameraId}" data-arquivo="${t.arquivo}" data-guardar="${t.estado === 'arquivada'}">
+            ${t.estado === 'arquivada' ? 'Restaurar' : 'Arquivar'}
+        </button>`
+
+    return `
+        <div class="linha-trecho">
+            <button type="button" class="trecho ${chave === trechoAtual ? 'atual' : ''}" data-chave="${chave}" data-url="${t.url}" data-titulo="${escapar(t.camera)}, ${hora(t.inicio)} às ${hora(t.fim)}">
+                <strong>${hora(t.inicio)} – ${hora(t.fim)}</strong>
+                <span>${contagem([t])}</span>
+                <span class="etiqueta ${t.estado}">${ROTULOS[t.estado]}</span>
+            </button>${botao}
+        </div>`
+}
+
+function agruparPor(lista, chaveDe) {
+    const grupos = new Map()
+    for (const item of lista) {
+        const chave = chaveDe(item)
+        if (!grupos.has(chave)) grupos.set(chave, [])
+        grupos.get(chave).push(item)
+    }
+    return [...grupos.entries()]
+}
+
+function desenharTrechos() {
+    const visiveis = filtrarTrechos()
+    const lista = campo('listaTrechos')
+    const rolagem = lista.scrollTop
+
+    campo('resumoTrechos').textContent = doDia.length
+        ? visiveis.length ? `${plural(visiveis.length, 'trecho', 'trechos')} · ${contagem(visiveis)}` : 'Nenhum trecho com esses filtros.'
+        : ''
+
+    lista.innerHTML = agruparPor(visiveis, t => t.cameraId)
+        .sort((a, b) => a[1][0].camera.localeCompare(b[1][0].camera))
+        .map(([cameraId, trechos]) => `
+            <details class="pasta" data-camera="${cameraId}" ${pastasFechadas.has(cameraId) ? '' : 'open'}>
+                <summary><i class="fa-solid fa-folder-open"></i> ${escapar(trechos[0].camera)}<span>${plural(trechos.length, 'trecho', 'trechos')} · ${contagem(trechos)}</span></summary>
+                ${agruparPor(trechos, t => new Date(t.inicio).getHours()).map(([h, daHora]) => `
+                    <div class="fila">
+                        <h4>${String(h).padStart(2, '0')}h · ${contagem(daHora)}</h4>
+                        ${daHora.map(linhaDoTrecho).join('')}
+                    </div>`).join('')}
+            </details>`)
+        .join('')
+
+    lista.querySelectorAll('.pasta').forEach(pasta => pasta.addEventListener('toggle', () => {
+        const id = Number(pasta.dataset.camera)
+        if (pasta.open) pastasFechadas.delete(id)
+        else pastasFechadas.add(id)
+    }))
+
+    lista.scrollTop = rolagem
+}
+
 async function carregarTrechos() {
-    if (!cameraDoVideo) return
+    const filtro = new URLSearchParams({ camera: campo('filtroCamera').value, dia: campo('filtroDia').value })
 
     try {
-        const resultado = await chamar(`/api/cameras/${cameraDoVideo.id}/videos`)
+        const resultado = await chamar(`/api/cameras/gravacoes?${filtro}`)
+        const escolhida = campo('filtroCamera').value
+
+        campo('filtroCamera').innerHTML = '<option value="">Todas as câmeras</option>' +
+            resultado.cameras.map(c => `<option value="${c.id}">${escapar(c.name)}</option>`).join('')
+        campo('filtroCamera').value = escolhida
+        campo('filtroDia').innerHTML = resultado.dias.length
+            ? resultado.dias.map(d => `<option value="${d}">${dataCurta(d)}</option>`).join('')
+            : '<option value="">Sem gravações</option>'
+        campo('filtroDia').value = resultado.dia || ''
 
         campo('avisoVideo').textContent = resultado.data.length
-            ? `Fica guardada a última ${resultado.minutosGuardados === 60 ? 'hora' : resultado.minutosGuardados + ' minutos'}, em trechos de ${resultado.minutosPorTrecho} minutos. O mais antigo é apagado sozinho.`
+            ? `Depois de ${resultado.minutosGuardados === 60 ? '1 hora' : resultado.minutosGuardados + ' minutos'} o trecho vai para o arquivo, compactado, e some depois de ${resultado.diasNoArquivo} dias. Use "Restaurar" para guardar um trecho sem prazo.`
             : resultado.gravando
                 ? `Gravando agora. O primeiro trecho aparece em até ${resultado.minutosPorTrecho} minutos.`
-                : 'Nenhuma gravação disponível para essa câmera.'
+                : 'Nenhuma gravação disponível.'
 
-        campo('listaTrechos').innerHTML = resultado.data.map(t => `
-            <button type="button" class="trecho ${t.inicio === trechoAtual ? 'atual' : ''}" data-inicio="${t.inicio}" data-url="${t.url}">
-                <strong>${hora(t.inicio)} às ${hora(t.fim)}</strong>
-                <span>${plural(t.entradas, 'entrada', 'entradas')} · ${plural(t.saidas, 'saída', 'saídas')}</span>
-            </button>
-        `).join('')
+        doDia = resultado.data
+        desenharTrechos()
     } catch (err) {
         campo('avisoVideo').textContent = err.message
     }
 }
 
-function abrirVideos(camera) {
-    cameraDoVideo = camera
-    trechoAtual = null
-    campo('tituloVideo').textContent = `Gravações — ${camera.name}`
-    campo('avisoVideo').textContent = 'Carregando...'
-    campo('listaTrechos').innerHTML = ''
-    videoModal.style.display = 'flex'
+let cameraAberta = null
+let desligarImagem = null
 
-    carregarTrechos()
-    clearInterval(timerVideos)
-    timerVideos = setInterval(carregarTrechos, 30000)
+function pararAoVivo() {
+    desligarImagem?.()
+    desligarImagem = null
 }
 
-campo('listaTrechos').addEventListener('click', (e) => {
+function ligarAoVivo() {
+    pararAoVivo()
+    desligarImagem = ligarImagem(campo('aoVivo'), cameraAberta.id, texto => { campo('avisoAoVivo').textContent = texto })
+}
+
+function mostrarAba(aoVivo) {
+    campo('painelAoVivo').style.display = aoVivo ? 'block' : 'none'
+    campo('painelGravacoes').style.display = aoVivo ? 'none' : 'block'
+    videoModal.querySelector('.modal-content').classList.toggle('cheia', !aoVivo)
+    campo('abaAoVivo').classList.toggle('atual', aoVivo)
+    campo('abaGravacoes').classList.toggle('atual', !aoVivo)
+    clearInterval(timerVideos)
+
+    if (aoVivo) {
+        player.pause()
+        ligarAoVivo()
+    } else {
+        pararAoVivo()
+        carregarTrechos()
+        timerVideos = setInterval(carregarTrechos, 30000)
+    }
+}
+
+function abrirVideos(camera) {
+    cameraAberta = camera || null
+    trechoAtual = null
+    campo('tituloVideo').textContent = camera ? camera.name : 'Todas as gravações'
+    campo('abas').style.display = camera ? 'flex' : 'none'
+    campo('filtroCamera').innerHTML = camera ? `<option value="${camera.id}">${escapar(camera.name)}</option>` : '<option value="">Todas as câmeras</option>'
+    campo('filtroDia').innerHTML = '<option value=""></option>'
+    campo('avisoVideo').textContent = 'Carregando...'
+    campo('listaTrechos').innerHTML = ''
+    campo('resumoTrechos').textContent = ''
+    campo('tocando').textContent = 'Escolha um trecho ao lado para assistir.'
+    campo('filtroDe').innerHTML = horas(0)
+    campo('filtroAte').innerHTML = horas(23)
+    campo('filtroEstado').value = ''
+    campo('filtroMovimento').checked = false
+    doDia = []
+    videoModal.style.display = 'flex'
+
+    mostrarAba(!!camera)
+}
+
+campo('abaAoVivo').addEventListener('click', () => mostrarAba(true))
+campo('abaGravacoes').addEventListener('click', () => mostrarAba(false))
+campo('btnGravacoes').addEventListener('click', () => abrirVideos())
+campo('filtroCamera').addEventListener('change', carregarTrechos)
+campo('filtroDia').addEventListener('change', carregarTrechos)
+for (const id of ['filtroDe', 'filtroAte', 'filtroEstado', 'filtroMovimento']) campo(id).addEventListener('change', desenharTrechos)
+
+campo('listaTrechos').addEventListener('click', async (e) => {
+    const guardar = e.target.closest('.btn-guardar')
+
+    if (guardar) {
+        guardar.disabled = true
+        try {
+            await chamar(`/api/cameras/${guardar.dataset.camera}/videos/${guardar.dataset.arquivo}`, 'PUT', { guardar: guardar.dataset.guardar === 'true' })
+        } catch (err) {
+            alert(err.message)
+        }
+        return carregarTrechos()
+    }
+
     const botao = e.target.closest('.trecho')
     if (!botao) return
 
-    trechoAtual = botao.dataset.inicio
+    trechoAtual = botao.dataset.chave
+    campo('tocando').textContent = botao.dataset.titulo
     document.querySelectorAll('.trecho').forEach(t => t.classList.toggle('atual', t === botao))
     player.src = botao.dataset.url
     player.play().catch(() => {})
@@ -240,7 +391,7 @@ campo('listaTrechos').addEventListener('click', (e) => {
 campo('btnFecharVideo').addEventListener('click', () => {
     videoModal.style.display = 'none'
     clearInterval(timerVideos)
-    cameraDoVideo = null
+    pararAoVivo()
     player.pause()
     player.removeAttribute('src')
     player.load()

@@ -138,24 +138,38 @@
         .btn-video { background: #fff; color: var(--cor-azul-snef); border: 1.5px solid var(--cor-azul-snef); padding: 7px 14px; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 0.85em; margin-left: 6px; }
         td:last-child { white-space: nowrap; }
 
-        .barra-topo { display: flex; justify-content: flex-end; }
-        .btn-novo { background: var(--cor-azul-snef); color: #fff; border: none; padding: 10px 18px; border-radius: 4px; cursor: pointer; font-family: 'Montserrat', sans-serif; font-weight: 600; }
-        .detalhe { display: block; font-size: 0.8em; color: #666; margin-top: 3px; }
-        .detalhe.falha { color: #b3261e; }
-        .gravando { color: #b3261e; font-weight: 600; }
-
-        .btn-testar { width: 100%; margin-top: 18px; padding: 12px; background: #fff; color: var(--cor-azul-snef); border: 1.5px solid var(--cor-azul-snef); border-radius: 6px; font-weight: bold; cursor: pointer; }
-        #resultadoTeste { list-style: none; padding: 0; margin: 10px 0 0; font-size: 0.85em; }
-        #resultadoTeste li { padding: 8px 10px; border-radius: 6px; margin-bottom: 6px; }
-        #resultadoTeste li.ok { background: #e6f4ea; color: #1e7d34; }
-        #resultadoTeste li.falha { background: #fdecea; color: #b3261e; }
-
-        .modal-content.larga { max-width: 760px; }
-        #player { width: 100%; aspect-ratio: 16 / 9; background: #1c1c1c; border-radius: 8px; }
-        #listaTrechos { margin: 12px 0 0; max-height: 220px; overflow-y: auto; }
-        .trecho { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; background: #fff; border: 1px solid var(--cor-borda); border-radius: 6px; padding: 10px 14px; margin-bottom: 6px; cursor: pointer; font-family: 'Montserrat', sans-serif; text-align: left; }
-        .trecho.atual { border-color: var(--cor-azul-snef); background: #eaf5f0; }
+        .barra-topo { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+        .barra-topo .btn-video { margin: 0; }
+        .abas { display: flex; gap: 8px; margin-bottom: 12px; }
+        .aba { flex: 1; padding: 10px; background: #fff; border: 1.5px solid var(--cor-azul-snef); border-radius: 6px; color: var(--cor-azul-snef); font-family: 'Montserrat', sans-serif; font-weight: 600; cursor: pointer; }
+        .aba.atual { background: var(--cor-azul-snef); color: #fff; }
+        #aoVivo { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #1c1c1c; border-radius: 8px; }
+        .modal-content.cheia { max-width: 1180px; width: 96vw; max-height: 94vh; }
+        .filtros { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 8px; }
+        .modal-content .filtros label { margin: 0; font-size: 0.75em; }
+        .modal-content .filtros select { margin-top: 3px; padding: 8px; font-size: 14px; }
+        .modal-content .so-movimento { display: flex; align-items: center; gap: 8px; align-self: end; padding-bottom: 9px; }
+        .modal-content .so-movimento input { width: auto; margin: 0; }
+        #resumoTrechos { font-size: 0.85em; font-weight: 600; color: #1F5C46; margin: 6px 0; }
+        .gravacoes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+        #player { display: block; width: 100%; aspect-ratio: 16 / 9; background: #1c1c1c; border-radius: 8px; }
+        #tocando { font-size: 0.85em; color: #666; margin: 6px 0 0; }
+        #listaTrechos { max-height: 52vh; overflow-y: auto; padding-right: 4px; }
+        .pasta { border: 1px solid var(--cor-borda); border-radius: 8px; margin-bottom: 10px; }
+        .pasta summary { display: flex; gap: 10px; align-items: center; padding: 11px 12px; cursor: pointer; font-weight: 700; background: #eaf5f0; border-radius: 8px; }
+        .pasta summary span { margin-left: auto; font-weight: 500; font-size: 0.8em; color: #555; }
+        .pasta summary i { color: var(--cor-azul-snef); }
+        .fila { padding: 0 8px; }
+        .fila h4 { margin: 10px 2px 6px; font-size: 0.75em; color: #777; text-transform: uppercase; border-bottom: 1px dashed var(--cor-borda); padding-bottom: 3px; }
+        .linha-trecho { display: flex; gap: 6px; margin-bottom: 5px; }
+        .trecho { display: grid; grid-template-columns: 100px 1fr auto; gap: 8px; align-items: center; flex: 1; background: #fff; border: 1px solid var(--cor-borda); border-radius: 6px; padding: 8px 10px; cursor: pointer; font-family: 'Montserrat', sans-serif; text-align: left; font-size: 0.82em; }
+        .trecho.atual { border-color: var(--cor-azul-snef); background: #eaf5f0; box-shadow: inset 3px 0 0 var(--cor-azul-snef); }
+        .btn-guardar { background: #fff; border: 1px solid var(--cor-borda); border-radius: 6px; min-width: 92px; cursor: pointer; font-family: 'Montserrat', sans-serif; font-weight: 600; font-size: 0.8em; color: var(--cor-azul-snef); }
+        .etiqueta { font-size: 0.85em; border-radius: 10px; padding: 2px 8px; background: #eef1f3; color: #555; white-space: nowrap; }
+        .etiqueta.recente { background: #fdecea; color: #b3261e; }
+        .etiqueta.guardada { background: #e6f4ea; color: #1e7d34; }
         .aviso { font-size: 0.85em; color: #666; }
+        @media (max-width: 800px) { .gravacoes { grid-template-columns: 1fr; } }
 
         .modal { 
             position: fixed; 
@@ -267,7 +281,7 @@
 
 <div class="container">
     <h1>Gerenciar Câmeras</h1>
-    <div class="barra-topo"><button type="button" id="btnNova" class="btn-novo"><i class="fa-solid fa-plus"></i> Adicionar câmera</button></div>
+    <div class="barra-topo"><button type="button" id="btnGravacoes" class="btn-video"><i class="fa-solid fa-film"></i> Todas as gravações</button><button type="button" id="btnNova" class="btn-novo"><i class="fa-solid fa-plus"></i> Adicionar câmera</button></div>
     
     <div class="table-responsive">
         <table>
@@ -306,6 +320,9 @@
             <label>Nome da Câmera</label>
             <input type="text" id="editName" placeholder="Ex: Entrada Principal" required>
 
+            <label>Local</label>
+            <input type="text" id="editPlace" maxlength="100" placeholder="Ex: Entrada lateral">
+
             <label>Zona</label>
             <select id="editZone"></select>
 
@@ -343,9 +360,38 @@
 <div id="videoModal" class="modal">
     <div class="modal-content larga">
         <h3 id="tituloVideo">Gravações</h3>
-        <p class="aviso" id="avisoVideo"></p>
-        <video id="player" controls muted playsinline></video>
-        <div id="listaTrechos"></div>
+        <div class="abas" id="abas">
+            <button type="button" class="aba" id="abaAoVivo">Ao vivo</button>
+            <button type="button" class="aba" id="abaGravacoes">Gravações</button>
+        </div>
+        <div id="painelAoVivo">
+            <img id="aoVivo" alt="Imagem ao vivo da câmera">
+            <p class="aviso" id="avisoAoVivo"></p>
+        </div>
+        <div id="painelGravacoes">
+            <div class="filtros">
+                <label>Câmera<select id="filtroCamera"></select></label>
+                <label>Dia<select id="filtroDia"></select></label>
+                <label>Da hora<select id="filtroDe"></select></label>
+                <label>Até a hora<select id="filtroAte"></select></label>
+                <label>Situação<select id="filtroEstado">
+                    <option value="">Todas</option>
+                    <option value="recente">Última hora</option>
+                    <option value="arquivada">Arquivadas</option>
+                    <option value="guardada">Guardadas</option>
+                </select></label>
+                <label class="so-movimento"><input type="checkbox" id="filtroMovimento"> Só com movimento</label>
+            </div>
+            <p class="aviso" id="avisoVideo"></p>
+            <p id="resumoTrechos"></p>
+            <div class="gravacoes">
+                <div>
+                    <video id="player" controls muted playsinline></video>
+                    <p id="tocando">Escolha um trecho ao lado para assistir.</p>
+                </div>
+                <div id="listaTrechos"></div>
+            </div>
+        </div>
         <div class="modal-actions">
             <button type="button" class="btn-cancel" id="btnFecharVideo">Fechar</button>
         </div>

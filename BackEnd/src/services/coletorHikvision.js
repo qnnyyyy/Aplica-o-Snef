@@ -275,7 +275,7 @@ async function ciclo() {
         if (Date.now() - ultimaCarga >= RECARREGAR_MS) {
             await carregarCameras()
             ultimaCarga = Date.now()
-            gravador.apagarAntigos()
+            gravador.organizar()
         }
         for (const item of monitoradas.values()) acompanhar(item)
     } catch (falha) {

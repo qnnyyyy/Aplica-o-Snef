@@ -7,6 +7,7 @@ const vivotekClient = require('../services/vivotekClient')
 const hikvisionClient = require('../services/hikvisionClient')
 const coletor = require('../services/coletorHikvision')
 const gravador = require('../services/gravador')
+const aoVivo = require('../services/aoVivo')
 const jwt = require('jsonwebtoken')
 const { spawn } = require('child_process')
 const cameraApiKeyMiddleware = require('../cameraApiKeyMiddleware')
@@ -57,6 +58,7 @@ module.exports = (db) => {
                     c.brand,
                     c.camera_user,
                     c.location,
+                    c.local_instalacao,
                     c.enabled,
                     c.zone_id,
                     z.name AS zone_name
@@ -163,61 +165,143 @@ module.exports = (db) => {
         }
     })
 
-    router.get('/:id/videos', tenantMiddleware, adminMiddleware, async (req, res) => {
+    const diaDe = (data) => data.toLocaleDateString('sv-SE')
+
+    router.get('/gravacoes', tenantMiddleware, adminMiddleware, async (req, res) => {
+        try {
+            const [cameras] = await db.query(
+                "SELECT id, name FROM cameras WHERE tenant_id = ? AND brand = 'hikvision' ORDER BY name",
+                [req.tenantId]
+            )
+            const escolhidas = cameras.filter(c => !req.query.camera || String(c.id) === req.query.camera)
+            const trechos = escolhidas.flatMap(camera => gravador.listarTrechos(camera.id).map(t => ({ ...t, camera })))
+            const dias = [...new Set(trechos.map(t => diaDe(t.inicio)))].sort().reverse()
+            const dia = dias.includes(req.query.dia) ? req.query.dia : dias[0]
+            const doDia = trechos.filter(t => diaDe(t.inicio) === dia).sort((a, b) => b.inicio - a.inicio)
+            let contagens = []
+
+            if (doDia.length) {
+                const [linhas] = await db.query(
+                    `SELECT camera_id, received_at,
+                            CAST(raw_json->>'$.Data[0].CountingInfo[0].In' AS UNSIGNED) AS entradas,
+                            CAST(raw_json->>'$.Data[0].CountingInfo[0].Out' AS UNSIGNED) AS saidas
+                     FROM raw_payloads
+                     WHERE camera_id IN (?) AND tenant_id = ? AND received_at >= ? AND received_at < ?`,
+                    [
+                        escolhidas.map(c => c.id), req.tenantId,
+                        new Date(doDia.at(-1).inicio.getTime() - 120000),
+                        new Date(doDia[0].fim.getTime() + 60000)
+                    ]
+                )
+                contagens = linhas
+            }
+
+            const passes = new Map(escolhidas.map(c => [c.id, jwt.sign({ purpose: 'video', camera: c.id }, process.env.JWT_SECRET, { expiresIn: '1h' })]))
+
+            const data = doDia.map(t => {
+                // a contagem é salva por minuto, então soma os minutos que começam dentro do trecho
+                const desde = Math.floor((t.inicio.getTime() + 5000) / 60000) * 60000
+                const doTrecho = contagens.filter(c => {
+                    const quando = new Date(c.received_at).getTime()
+                    return c.camera_id === t.camera.id && quando >= desde && quando < t.fim.getTime() - 30000
+                })
+
+                return {
+                    cameraId: t.camera.id,
+                    camera: t.camera.name,
+                    arquivo: t.arquivo,
+                    estado: t.estado,
+                    inicio: t.inicio,
+                    fim: t.fim,
+                    entradas: doTrecho.reduce((s, c) => s + Number(c.entradas || 0), 0),
+                    saidas: doTrecho.reduce((s, c) => s + Number(c.saidas || 0), 0),
+                    url: `/api/cameras/videos/${t.camera.id}/${t.arquivo}?passe=${passes.get(t.camera.id)}`
+                }
+            })
+
+            res.json({
+                status: 'success',
+                data,
+                dias,
+                dia: dia || null,
+                cameras,
+                gravando: escolhidas.some(c => gravador.estaGravando(c.id)),
+                minutosGuardados: gravador.MINUTOS_GUARDADOS,
+                minutosPorTrecho: gravador.MINUTOS_POR_TRECHO,
+                diasNoArquivo: gravador.DIAS_NO_ARQUIVO
+            })
+        } catch (err) {
+            res.status(500).json({ status: 'error', message: 'Erro ao listar as gravações' })
+        }
+    })
+
+    router.put('/:id/videos/:arquivo', tenantMiddleware, adminMiddleware, async (req, res) => {
         try {
             const [rows] = await db.query(
                 'SELECT id FROM cameras WHERE id = ? AND tenant_id = ?',
                 [req.params.id, req.tenantId]
             )
 
-            if (rows.length === 0) {
-                return res.status(404).json({ status: 'error', message: 'Câmera não encontrada' })
+            if (rows.length === 0 || !gravador.guardar(rows[0].id, req.params.arquivo, req.body.guardar === true)) {
+                return res.status(404).json({ status: 'error', message: 'Gravação não encontrada' })
             }
 
-            const id = rows[0].id
-            const trechos = gravador.listarTrechos(id)
-            let contagens = []
+            res.json({ status: 'success' })
+        } catch (err) {
+            res.status(500).json({ status: 'error', message: 'O vídeo está em uso, feche e tente de novo' })
+        }
+    })
 
-            if (trechos.length) {
-                const [linhas] = await db.query(
-                    `SELECT received_at,
-                            CAST(raw_json->>'$.Data[0].CountingInfo[0].In' AS UNSIGNED) AS entradas,
-                            CAST(raw_json->>'$.Data[0].CountingInfo[0].Out' AS UNSIGNED) AS saidas
-                     FROM raw_payloads
-                     WHERE camera_id = ? AND tenant_id = ? AND received_at >= ?`,
-                    [id, req.tenantId, new Date(trechos[0].inicio.getTime() - 120000)]
-                )
-                contagens = linhas
-            }
-
-            const passe = jwt.sign({ purpose: 'video', camera: id }, process.env.JWT_SECRET, { expiresIn: '1h' })
-
-            const data = trechos.map(t => {
-                // a contagem é salva por minuto, então soma os minutos que começam dentro do trecho
-                const desde = Math.floor((t.inicio.getTime() + 5000) / 60000) * 60000
-                const doTrecho = contagens.filter(c => {
-                    const quando = new Date(c.received_at).getTime()
-                    return quando >= desde && quando < t.fim.getTime() - 30000
-                })
-
-                return {
-                    inicio: t.inicio,
-                    fim: t.fim,
-                    entradas: doTrecho.reduce((s, c) => s + Number(c.entradas || 0), 0),
-                    saidas: doTrecho.reduce((s, c) => s + Number(c.saidas || 0), 0),
-                    url: `/api/cameras/videos/${id}/${t.arquivo}?passe=${passe}`
-                }
-            }).reverse()
+    router.get('/mosaico', tenantMiddleware, async (req, res) => {
+        try {
+            const [cameras] = await db.query(
+                `SELECT c.id, c.name, c.local_instalacao AS local, c.zone_id, z.name AS zone_name
+                 FROM cameras c
+                 LEFT JOIN zones z ON c.zone_id = z.id AND z.tenant_id = c.tenant_id
+                 WHERE c.tenant_id = ? AND c.enabled = 1 AND c.location IS NOT NULL AND c.camera_password_enc IS NOT NULL
+                 ORDER BY c.name`,
+                [req.tenantId]
+            )
+            const [totais] = await db.query(
+                `SELECT camera_id,
+                        SUM(CAST(raw_json->>'$.Data[0].CountingInfo[0].In' AS UNSIGNED)) AS entradas,
+                        SUM(CAST(raw_json->>'$.Data[0].CountingInfo[0].Out' AS UNSIGNED)) AS saidas
+                 FROM raw_payloads
+                 WHERE tenant_id = ? AND received_at >= CURDATE()
+                 GROUP BY camera_id`,
+                [req.tenantId]
+            )
+            const porCamera = new Map(totais.map(x => [x.camera_id, x]))
 
             res.json({
                 status: 'success',
-                data,
-                gravando: gravador.estaGravando(id),
-                minutosGuardados: gravador.MINUTOS_GUARDADOS,
-                minutosPorTrecho: gravador.MINUTOS_POR_TRECHO
+                data: cameras.map(c => ({
+                    ...c,
+                    entradas: Number(porCamera.get(c.id)?.entradas || 0),
+                    saidas: Number(porCamera.get(c.id)?.saidas || 0)
+                }))
             })
         } catch (err) {
-            res.status(500).json({ status: 'error', message: 'Erro ao listar as gravações' })
+            res.status(500).json({ status: 'error', message: 'Erro ao montar o mosaico' })
+        }
+    })
+
+    router.get('/:id/quadro', tenantMiddleware, async (req, res) => {
+        try {
+            const [rows] = await db.query(
+                'SELECT id, brand, location, camera_user, camera_password_enc FROM cameras WHERE id = ? AND tenant_id = ?',
+                [req.params.id, req.tenantId]
+            )
+            const camera = rows[0]
+            const senha = camera?.brand === 'hikvision' && cameraCrypto.decrypt(camera.camera_password_enc)
+            const quadro = senha && camera.location ? await aoVivo.quadro(camera.id, camera, senha, Number(req.query.depois) || 0) : null
+
+            if (!quadro) return res.status(404).json({ status: 'error', message: 'Sem vídeo ao vivo' })
+
+            res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'X-Quadro': String(quadro.numero) })
+            res.send(quadro.imagem)
+        } catch (err) {
+            res.status(500).json({ status: 'error', message: 'Erro ao abrir o vídeo ao vivo' })
         }
     })
 
@@ -233,7 +317,7 @@ module.exports = (db) => {
         const caminho = gravador.caminhoDoTrecho(req.params.id, req.params.arquivo)
 
         if (!caminho) {
-            return res.status(404).json({ status: 'error', message: 'Esse trecho já foi apagado' })
+            return res.status(404).json({ status: 'error', message: 'Esse trecho não existe mais' })
         }
 
         res.sendFile(caminho)
@@ -328,7 +412,7 @@ module.exports = (db) => {
 
     router.put('/:id', tenantMiddleware, adminMiddleware, async (req, res) => {
         const { id } = req.params
-        const { name, model, location, enabled, zone_id, brand, camera_user, camera_password } = req.body
+        const { name, model, location, enabled, zone_id, brand, camera_user, camera_password, local_instalacao } = req.body
 
         if (!name || !ENDERECO_VALIDO.test(location || '')) {
             return res.status(400).json({ status: 'error', message: 'Informe o nome e um IP válido' })
@@ -361,13 +445,14 @@ module.exports = (db) => {
 
             await db.query(
                 `UPDATE cameras SET camera_id = ?, name = ?, model = ?, location = ?, enabled = ?, zone_id = ?,
-                        brand = ?, camera_user = ?, camera_password_enc = ?
+                        brand = ?, camera_user = ?, camera_password_enc = ?, local_instalacao = COALESCE(?, local_instalacao)
                  WHERE id = ? AND tenant_id = ?`,
                 [
                     novaIdentificacao, name, model || null, location, ativa, zona,
                     MARCAS.includes(brand) ? brand : atual.brand,
                     camera_user !== undefined ? camera_user || null : atual.camera_user,
                     camera_password ? cameraCrypto.encrypt(camera_password) : atual.camera_password_enc,
+                    typeof local_instalacao === 'string' ? local_instalacao.trim().slice(0, 100) : null,
                     id, req.tenantId
                 ]
             )
@@ -380,7 +465,7 @@ module.exports = (db) => {
     })
 
     router.post('/', tenantMiddleware, adminMiddleware, async (req, res) => {
-        const { name, model, zone_id, camera_user, camera_password } = req.body
+        const { name, model, zone_id, camera_user, camera_password, local_instalacao } = req.body
         const location = (req.body.location || '').trim()
         const camera_id = req.body.camera_id || location
         const brand = MARCAS.includes(req.body.brand) ? req.body.brand : 'vivotek'
@@ -404,11 +489,12 @@ module.exports = (db) => {
             }
 
             const [result] = await db.query(
-                `INSERT INTO cameras (camera_id, name, model, location, enabled, tenant_id, zone_id, brand, camera_user, camera_password_enc)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                `INSERT INTO cameras (camera_id, name, model, location, enabled, tenant_id, zone_id, brand, camera_user, camera_password_enc, local_instalacao)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
                 [
                     camera_id, name, model || null, location || null, true, req.tenantId, zone_id || null,
-                    brand, camera_user || null, camera_password ? cameraCrypto.encrypt(camera_password) : null
+                    brand, camera_user || null, camera_password ? cameraCrypto.encrypt(camera_password) : null,
+                    String(local_instalacao || '').trim().slice(0, 100) || null
                 ]
             )
 

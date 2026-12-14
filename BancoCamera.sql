@@ -45,6 +45,7 @@ CREATE TABLE cameras (
     camera_user VARCHAR(100),
     camera_password_enc VARCHAR(500),
     location VARCHAR(255) UNIQUE,
+    local_instalacao VARCHAR(100) NULL,
     enabled BOOLEAN DEFAULT TRUE,
 
     zone_id BIGINT NULL,

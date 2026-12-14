@@ -180,7 +180,7 @@ app.get('/', (req, res) => {
     res.sendFile(path.join(frontendPath, 'home.html'))
 })
 
-const PORT = 3000
+const PORT = Number(process.env.PORT) || 3000
 
 function enderecosDaRede() {
     return Object.values(os.networkInterfaces())

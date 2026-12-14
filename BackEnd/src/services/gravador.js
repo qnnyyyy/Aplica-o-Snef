@@ -5,22 +5,44 @@ const path = require('path')
 const PASTA = process.env.GRAVACAO_PASTA || path.resolve(__dirname, '..', '..', 'gravacoes')
 const MINUTOS_GUARDADOS = Number(process.env.GRAVACAO_MINUTOS) || 60
 const MINUTOS_POR_TRECHO = Number(process.env.GRAVACAO_TRECHO_MIN) || 5
-const NOME_DE_TRECHO = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})\.mp4$/
+const DIAS_NO_ARQUIVO = Number(process.env.GRAVACAO_ARQUIVO_DIAS) || 7
+const NOME_DE_TRECHO = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})(\.c)?\.mp4$/
+const PASTAS = { recente: '', arquivada: 'arquivadas', guardada: 'guardadas' }
 
 const gravacoes = new Map()
-let programa
+const naoCompactar = new Set()
+let programa = null
+let compactando = null
 
-function localizarFfmpeg() {
-    if (programa !== undefined) return programa
-
-    const candidatos = [
-        process.env.FFMPEG_PATH,
-        'ffmpeg',
-        process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Links', 'ffmpeg.exe')
+function instaladosPeloWinget() {
+    const bases = [
+        process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WinGet'),
+        process.env.ProgramFiles && path.join(process.env.ProgramFiles, 'WinGet')
     ].filter(Boolean)
 
-    programa = candidatos.find(c => spawnSync(c, ['-version'], { windowsHide: true }).status === 0) || null
-    return programa
+    return bases.flatMap(base => {
+        const achados = [path.join(base, 'Links', 'ffmpeg.exe')]
+        try {
+            const pacotes = path.join(base, 'Packages')
+            for (const pacote of fs.readdirSync(pacotes).filter(n => n.startsWith('Gyan.FFmpeg'))) {
+                for (const versao of fs.readdirSync(path.join(pacotes, pacote))) {
+                    achados.push(path.join(pacotes, pacote, versao, 'bin', 'ffmpeg.exe'))
+                }
+            }
+        } catch {
+            return achados
+        }
+        return achados
+    })
+}
+
+function localizarFfmpeg() {
+    if (programa) return programa
+
+    const candidatos = [process.env.FFMPEG_PATH, 'ffmpeg', ...instaladosPeloWinget()].filter(Boolean)
+
+    programa = candidatos.find(c => spawnSync(c, ['-version'], { windowsHide: true }).status === 0)
+    return programa || null
 }
 
 const pastaDaCamera = (cameraId) => path.join(PASTA, String(Number(cameraId)))
@@ -81,86 +103,169 @@ function parar(cameraId) {
 
 const estaGravando = (cameraId) => gravacoes.has(cameraId)
 
-function arquivosDaCamera(cameraId) {
-    const pasta = pastaDaCamera(cameraId)
+function arquivosDaCamera(cameraId, estado = 'recente') {
+    const pasta = path.join(pastaDaCamera(cameraId), PASTAS[estado])
     if (!fs.existsSync(pasta)) return []
 
     return fs.readdirSync(pasta)
         .map(nome => {
             const partes = nome.match(NOME_DE_TRECHO)
             if (!partes) return null
-            const [, ano, mes, dia, hora, minuto, segundo] = partes.map(Number)
-            return { nome, caminho: path.join(pasta, nome), inicio: new Date(ano, mes - 1, dia, hora, minuto, segundo) }
+            const [ano, mes, dia, hora, minuto, segundo] = partes.slice(1, 7).map(Number)
+            return { nome, estado, compactado: !!partes[7], caminho: path.join(pasta, nome), inicio: new Date(ano, mes - 1, dia, hora, minuto, segundo) }
         })
         .filter(Boolean)
         .sort((a, b) => a.inicio - b.inicio)
 }
 
+const todosOsArquivos = (cameraId) => Object.keys(PASTAS)
+    .flatMap(estado => arquivosDaCamera(cameraId, estado))
+    .sort((a, b) => a.inicio - b.inicio)
+
 // um mp4 que ainda está sendo escrito não tem o índice no começo e não toca
 function estaCompleto(caminho) {
     const inicio = Buffer.alloc(64)
-    const arquivo = fs.openSync(caminho, 'r')
     try {
-        fs.readSync(arquivo, inicio, 0, inicio.length, 0)
-    } finally {
-        fs.closeSync(arquivo)
+        const arquivo = fs.openSync(caminho, 'r')
+        try {
+            fs.readSync(arquivo, inicio, 0, inicio.length, 0)
+        } finally {
+            fs.closeSync(arquivo)
+        }
+    } catch {
+        return false
     }
     return inicio.includes('moov')
 }
 
 function listarTrechos(cameraId) {
-    const arquivos = arquivosDaCamera(cameraId)
+    const arquivos = todosOsArquivos(cameraId)
 
     return arquivos
         .map((a, i) => {
+            if (!estaCompleto(a.caminho)) return null
             const limite = a.inicio.getTime() + MINUTOS_POR_TRECHO * 60000
             const proximo = arquivos[i + 1]?.inicio.getTime()
             const fimPorArquivo = fs.statSync(a.caminho).mtime.getTime()
-            const fim = new Date(Math.min(proximo || fimPorArquivo, limite))
-            return { arquivo: a.nome, caminho: a.caminho, inicio: a.inicio, fim }
+            const fim = new Date(Math.min(proximo || fimPorArquivo, fimPorArquivo, limite))
+            return { arquivo: a.nome, estado: a.estado, caminho: a.caminho, inicio: a.inicio, fim }
         })
-        .filter(t => estaCompleto(t.caminho))
+        .filter(Boolean)
 }
 
-function caminhoDoTrecho(cameraId, nome) {
-    if (!NOME_DE_TRECHO.test(nome)) return null
+function acharArquivo(cameraId, nome) {
+    const partes = String(nome).match(NOME_DE_TRECHO)
+    if (!partes) return null
 
-    const caminho = path.join(pastaDaCamera(cameraId), nome)
-    return fs.existsSync(caminho) ? caminho : null
+    const base = nome.replace(/(\.c)?\.mp4$/, '')
+    return todosOsArquivos(cameraId).find(a => a.nome === `${base}.mp4` || a.nome === `${base}.c.mp4`) || null
 }
 
-function apagarAntigos(agora = Date.now()) {
-    if (!fs.existsSync(PASTA)) return
+const caminhoDoTrecho = (cameraId, nome) => acharArquivo(cameraId, nome)?.caminho || null
 
-    const corte = agora - (MINUTOS_GUARDADOS + MINUTOS_POR_TRECHO) * 60000
+function mover(arquivo, cameraId, estado) {
+    const pasta = path.join(pastaDaCamera(cameraId), PASTAS[estado])
+    fs.mkdirSync(pasta, { recursive: true })
+    fs.renameSync(arquivo.caminho, path.join(pasta, arquivo.nome))
+}
 
-    for (const item of fs.readdirSync(PASTA, { withFileTypes: true })) {
-        if (!item.isDirectory() || !/^\d+$/.test(item.name)) continue
+function guardar(cameraId, nome, sim) {
+    const arquivo = acharArquivo(cameraId, nome)
+    if (!arquivo) return false
 
-        for (const arquivo of arquivosDaCamera(item.name)) {
-            if (arquivo.inicio.getTime() >= corte) continue
+    if (sim) mover(arquivo, cameraId, 'guardada')
+    else if (arquivo.estado === 'guardada') mover(arquivo, cameraId, 'arquivada')
+    return true
+}
+
+const camerasNoDisco = () => fs.existsSync(PASTA)
+    ? fs.readdirSync(PASTA, { withFileTypes: true }).filter(i => i.isDirectory() && /^\d+$/.test(i.name)).map(i => i.name)
+    : []
+
+function organizar(agora = Date.now()) {
+    const saiDaHora = agora - (MINUTOS_GUARDADOS + MINUTOS_POR_TRECHO) * 60000
+    const venceu = agora - DIAS_NO_ARQUIVO * 86400000
+
+    for (const cameraId of camerasNoDisco()) {
+        for (const arquivo of arquivosDaCamera(cameraId)) {
+            if (arquivo.inicio.getTime() >= saiDaHora) continue
             try {
-                fs.unlinkSync(arquivo.caminho)
+                if (estaCompleto(arquivo.caminho)) mover(arquivo, cameraId, 'arquivada')
+                else fs.unlinkSync(arquivo.caminho)
             } catch {
                 // alguém assistindo segura o arquivo, sai na próxima volta
             }
         }
+
+        for (const arquivo of arquivosDaCamera(cameraId, 'arquivada')) {
+            if (arquivo.inicio.getTime() >= venceu) continue
+            try {
+                fs.unlinkSync(arquivo.caminho)
+            } catch {
+            }
+        }
     }
+
+    compactarProximo()
+}
+
+function compactarProximo() {
+    const ffmpeg = localizarFfmpeg()
+    if (compactando || !ffmpeg) return
+
+    const arquivo = camerasNoDisco()
+        .flatMap(id => arquivosDaCamera(id, 'arquivada'))
+        .find(a => !a.compactado && !naoCompactar.has(a.caminho))
+    if (!arquivo) return
+
+    const temporario = arquivo.caminho + '.tmp'
+    const final = arquivo.caminho.replace(/\.mp4$/, '.c.mp4')
+
+    compactando = spawn(ffmpeg, [
+        '-hide_banner', '-loglevel', 'error', '-y',
+        '-i', arquivo.caminho,
+        '-an',
+        '-vf', "fps=6,scale=w='min(640,iw)':h=-2",
+        '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '32', '-pix_fmt', 'yuv420p', '-threads', '1',
+        '-movflags', '+faststart', '-f', 'mp4', temporario
+    ], { windowsHide: true, stdio: 'ignore' })
+
+    compactando.on('error', () => {})
+    compactando.on('close', (codigo) => {
+        compactando = null
+        try {
+            const original = fs.statSync(arquivo.caminho)
+            if (codigo === 0 && fs.statSync(temporario).size < original.size) {
+                fs.utimesSync(temporario, original.atime, original.mtime)
+                fs.unlinkSync(arquivo.caminho)
+                fs.renameSync(temporario, final)
+            } else {
+                fs.renameSync(arquivo.caminho, final)
+            }
+        } catch {
+            naoCompactar.add(arquivo.caminho)
+        }
+        fs.rmSync(temporario, { force: true })
+        compactarProximo()
+    })
 }
 
 process.on('exit', () => {
     for (const { processo } of gravacoes.values()) processo.kill()
+    compactando?.kill()
 })
 
 module.exports = {
     PASTA,
     MINUTOS_GUARDADOS,
     MINUTOS_POR_TRECHO,
+    DIAS_NO_ARQUIVO,
     localizarFfmpeg,
     iniciar,
     parar,
     estaGravando,
     listarTrechos,
     caminhoDoTrecho,
-    apagarAntigos
+    guardar,
+    organizar
 }
