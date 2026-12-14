@@ -3,3 +3,5 @@ node_modules/
 BackEnd/whatsapp-auth/
 BackEnd/backups/
 BackEnd/gravacoes/
+launcher/SnefCount.exe
+BackEnd/snefcount.log
