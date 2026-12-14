@@ -243,7 +243,7 @@
         .cartao span { font-size: 0.72em; color: #666; }
         .graficos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 450px), 1fr)); gap: 12px; margin-top: 12px; }
         .grafico { position: relative; height: 300px; border: 1px solid var(--cor-borda-detalhe); border-radius: 8px; padding: 8px; }
-        #aviso-limite { color: #b3261e; font-weight: 600; font-size: 0.85em; }
+        #btn-mais { display: block; margin: 14px auto 0; border: 1.5px solid var(--cor-azul-snef); background: #fff; color: var(--cor-azul-snef); border-radius: 20px; padding: 9px 22px; cursor: pointer; font-family: 'Montserrat', sans-serif; font-weight: 600; }
 
         @media (min-width: 768px) {
             body { padding: 20px; }
@@ -295,8 +295,6 @@
         <button id="btn-apply-filters" disabled>Gerar Relatório</button>
     </div>
 
-    <p id="aviso-limite" style="display:none">A consulta bateu o limite de 20.000 registros. Diminua o período para ver tudo.</p>
-
     <p id="loading-message">Carregando filtros...</p>
 
     <div id="export-toolbar" style="display:none">
@@ -318,7 +316,7 @@
             <thead>
                 <tr>
                     <th style="width:32px"><input type="checkbox" id="check-all"></th>
-                    <th>Data/Hora</th>
+                    <th>Data e hora</th>
                     <th>Câmera (ID)</th>
                     <th>Zona</th>
                     <th>Entradas</th>
@@ -328,6 +326,7 @@
             </thead>
             <tbody id="report-tbody"></tbody>
         </table>
+        <button type="button" id="btn-mais" style="display:none">Mostrar mais</button>
     </div>
 </div>
 

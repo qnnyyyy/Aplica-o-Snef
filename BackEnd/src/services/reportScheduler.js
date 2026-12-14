@@ -28,19 +28,20 @@ async function enviarRelatoriosSemanais(dbPromise) {
 
         const [rows] = await dbPromise.query(`
             SELECT
-                rp.received_at AS event_time,
+                CAST(DATE_FORMAT(rp.received_at, '%Y-%m-%d %H:00:00') AS DATETIME) AS event_time,
                 c.name AS camera_friendly_name,
                 c.camera_id AS camera_serial,
                 c.local_instalacao AS local,
                 IFNULL(z.name, 'Geral') AS zone,
-                IFNULL(rp.raw_json->>'$.Source', '') AS origem,
-                CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].In' AS UNSIGNED) AS total_in,
-                CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].Out' AS UNSIGNED) AS total_out
+                CAST(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].In' AS UNSIGNED)) AS UNSIGNED) AS total_in,
+                CAST(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].Out' AS UNSIGNED)) AS UNSIGNED) AS total_out
             FROM raw_payloads rp
             INNER JOIN cameras c ON rp.camera_id = c.id AND c.tenant_id = ?
             LEFT JOIN zones z ON c.zone_id = z.id AND z.tenant_id = ?
             WHERE rp.tenant_id = ? AND rp.received_at >= NOW() - INTERVAL 7 DAY
-            ORDER BY rp.received_at DESC
+            GROUP BY event_time, c.id, c.name, c.camera_id, z.name, c.local_instalacao
+            HAVING total_in + total_out > 0
+            ORDER BY event_time DESC, c.name
         `, [tenant.id, tenant.id, tenant.id])
 
         if (rows.length === 0) continue
@@ -85,10 +86,7 @@ async function montarCompleto(rows, estacao, anterior) {
     const { mapearLinha, resumir } = await modulo('dados.js')
     const { montarLivro } = await modulo('excel.js')
 
-    const linhas = rows
-        .filter(r => !(r.origem === 'hikvision' && !Number(r.total_in) && !Number(r.total_out)))
-        .map(mapearLinha)
-        .sort((a, b) => a.momento - b.momento)
+    const linhas = rows.map(mapearLinha).sort((a, b) => a.momento - b.momento)
 
     if (!linhas.length) return new ExcelJS.Workbook()
 

@@ -130,12 +130,6 @@ function abaResumo(wb, { resumo, contexto, graficos }) {
         ws.getCell(2 + i, 2).value = valor
     })
 
-    if (contexto.aviso) {
-        ws.mergeCells('A6:L6')
-        ws.getCell('A6').value = contexto.aviso
-        ws.getCell('A6').font = { bold: true, color: { argb: ARGB.saidas } }
-    }
-
     indicadores(resumo, contexto.anterior).forEach((indicador, i) => {
         cartao(ws, i < 4 ? 7 : 11, 1 + (i % 4) * 3, indicador)
     })
@@ -180,15 +174,15 @@ function abaPainel(wb, { resumo }, registros) {
         celula.dataValidation = { type: 'list', allowBlank: false, formulae: [lista], showErrorMessage: true, error: 'Escolha um valor da lista' }
     })
 
-    const coluna = (letra) => `Registros!$${letra}$5:$${letra}$${4 + registros}`
-    const criterios = `${coluna('D')},IF($B$3="Todas","*",$B$3),${coluna('F')},IF($B$4="Todas","*",$B$4),${coluna('J')},IF($B$5="Todos","*",$B$5)`
-    const soma = (letra, hora) => `SUMIFS(${coluna(letra)},${criterios},${coluna('K')},${hora})`
-    const noIntervalo = (letra) => `SUMIFS(${coluna(letra)},${criterios},${coluna('K')},">="&$B$6,${coluna('K')},"<="&$B$7)`
+    const coluna = (letra) => `'Por hora'!$${letra}$5:$${letra}$${4 + registros}`
+    const criterios = `${coluna('C')},IF($B$3="Todas","*",$B$3),${coluna('E')},IF($B$4="Todas","*",$B$4),${coluna('I')},IF($B$5="Todos","*",$B$5)`
+    const soma = (letra, hora) => `SUMIFS(${coluna(letra)},${criterios},${coluna('J')},${hora})`
+    const noIntervalo = (letra) => `SUMIFS(${coluna(letra)},${criterios},${coluna('J')},">="&$B$6,${coluna('J')},"<="&$B$7)`
 
     cabecalho(ws, 9, 1, ['Total escolhido', 'Pessoas'])
     const totais = [
-        ['Entradas', noIntervalo('G'), resumo.entradas, ARGB.entradas],
-        ['Saídas', noIntervalo('H'), resumo.saidas, ARGB.saidas],
+        ['Entradas', noIntervalo('F'), resumo.entradas, ARGB.entradas],
+        ['Saídas', noIntervalo('G'), resumo.saidas, ARGB.saidas],
         ['Saldo', 'B10-B11', resumo.saldo, ARGB.escuro]
     ]
     totais.forEach(([rotulo, formula, resultado, cor], i) => {
@@ -202,19 +196,19 @@ function abaPainel(wb, { resumo }, registros) {
         const linha = 3 + i
         const dentro = (letra) => `IF(AND(${h.hora}>=$B$6,${h.hora}<=$B$7),${soma(letra, h.hora)},0)`
         escrever(ws.getCell(linha, 4), faixa(h.hora), { centro: true })
-        escrever(ws.getCell(linha, 5), { formula: dentro('G'), result: h.entradas }, { formato: INTEIRO })
-        escrever(ws.getCell(linha, 6), { formula: dentro('H'), result: h.saidas }, { formato: INTEIRO })
+        escrever(ws.getCell(linha, 5), { formula: dentro('F'), result: h.entradas }, { formato: INTEIRO })
+        escrever(ws.getCell(linha, 6), { formula: dentro('G'), result: h.saidas }, { formato: INTEIRO })
     })
 
     cabecalho(ws, 2, 8, ['Câmera', 'Entradas', 'Saídas'])
     const nomes = [...new Set(resumo.cameras.map(c => c.camera))]
     nomes.forEach((nome, i) => {
         const linha = 3 + i
-        const daCamera = (letra) => `SUMIFS(${coluna(letra)},${coluna('D')},H${linha},${coluna('F')},IF($B$4="Todas","*",$B$4),${coluna('J')},IF($B$5="Todos","*",$B$5),${coluna('K')},">="&$B$6,${coluna('K')},"<="&$B$7)`
+        const daCamera = (letra) => `SUMIFS(${coluna(letra)},${coluna('C')},H${linha},${coluna('E')},IF($B$4="Todas","*",$B$4),${coluna('I')},IF($B$5="Todos","*",$B$5),${coluna('J')},">="&$B$6,${coluna('J')},"<="&$B$7)`
         const total = (chave) => resumo.cameras.filter(c => c.camera === nome).reduce((s, c) => s + c[chave], 0)
         escrever(ws.getCell(linha, 8), nome)
-        escrever(ws.getCell(linha, 9), { formula: daCamera('G'), result: total('entradas') }, { formato: INTEIRO })
-        escrever(ws.getCell(linha, 10), { formula: daCamera('H'), result: total('saidas') }, { formato: INTEIRO })
+        escrever(ws.getCell(linha, 9), { formula: daCamera('F'), result: total('entradas') }, { formato: INTEIRO })
+        escrever(ws.getCell(linha, 10), { formula: daCamera('G'), result: total('saidas') }, { formato: INTEIRO })
     })
 
     const barra = (ref, cor) => ws.addConditionalFormatting({ ref, rules: [{ type: 'dataBar', cfvo: [{ type: 'num', value: 0 }, { type: 'max' }], color: { argb: cor }, gradient: false, priority: 1 }] })
@@ -252,15 +246,13 @@ export function montarLivro(dados, ExcelJS = window.ExcelJS) {
     abaResumo(wb, dados)
     abaPainel(wb, dados, linhas.length)
 
-    const comData = (lista) => lista.map(l => ({ ...l, data: dataDoExcel(l.momento), faixa: faixa(l.hora) }))
+    const comData = (lista) => lista.map(l => ({ ...l, data: dataDoExcel(l.momento) }))
     const data = { titulo: 'Data', chave: 'data', largura: 13, formato: 'dd/mm/yyyy', centro: true }
     const onde = [
         { titulo: 'Câmera', chave: 'camera', largura: 28 },
         { titulo: 'Local', chave: 'local', largura: 22 },
         { titulo: 'Zona', chave: 'zona', largura: 22 }
     ]
-
-    tabela(wb, 'Por hora', 'Movimento hora a hora', [data, { titulo: 'Hora', chave: 'faixa', largura: 9, centro: true }, ...onde, ENTRADAS, SAIDAS], comData(resumo.porHora))
 
     tabela(wb, 'Por dia', 'Movimento por dia', [
         { titulo: 'Data', chave: 'diaBr', largura: 14, centro: true },
@@ -278,19 +270,18 @@ export function montarLivro(dados, ExcelJS = window.ExcelJS) {
 
     abaCalor(wb, dados)
 
-    tabela(wb, 'Registros', 'Todos os registros', [
+    tabela(wb, 'Por hora', 'Movimento hora a hora, uma linha por câmera', [
         data,
         { titulo: 'Hora', chave: 'faixaHora', largura: 9, centro: true },
-        { titulo: 'Data/Hora', chave: 'dataHora', largura: 21, centro: true },
         onde[0],
-        { titulo: 'Serial', chave: 'serial', largura: 20 },
+        onde[1],
         onde[2],
         ENTRADAS,
         SAIDAS,
-        onde[1],
+        { titulo: 'Serial', chave: 'serial', largura: 20 },
         { titulo: 'Dia', chave: 'diaBr', largura: 13, centro: true },
         { titulo: 'Hora (0 a 23)', chave: 'hora', largura: 15, centro: true }
-    ], comData(linhas).map(l => ({ ...l, faixaHora: `${faixa(l.hora).slice(0, 2)}:00`, dataHora: l.momento.toLocaleString('pt-BR') })))
+    ], comData(linhas).map(l => ({ ...l, faixaHora: faixa(l.hora) })))
 
     return wb
 }

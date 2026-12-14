@@ -1,11 +1,11 @@
-import { mapearLinha, resumir, indicadores } from '../relatorio/dados.js'
+import { mapearLinha, resumir, indicadores, faixa } from '../relatorio/dados.js'
 import { imagens, porHora, porCamera } from '../relatorio/graficos.js'
 import { gerarExcel } from '../relatorio/excel.js'
 import { gerarPdf } from '../relatorio/pdf.js'
 import logoUrl from '../assets/snef_fr.jpg'
 
 const API_BASE_URL = '/api';
-const LIMITE = 20000;
+const POR_VEZ = 500;
 
 const escapar = (texto) => String(texto ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -172,7 +172,6 @@ function renderizarResumo(dados) {
     const area = document.getElementById('resumo')
     graficosDaTela.splice(0).forEach(g => g.destroy())
     area.style.display = dados.length ? 'block' : 'none'
-    document.getElementById('aviso-limite').style.display = dados.length >= LIMITE ? 'block' : 'none'
     if (!dados.length) return
 
     const resumo = resumir(dados.map(mapearLinha))
@@ -196,42 +195,48 @@ function renderizarTabela(dados) {
 
     selectedRows.clear();
     atualizarBarraSelecao();
+    elements.tbody.innerHTML = '';
+    mostradas = 0;
 
     if (dados.length === 0) {
         elements.tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#999;">Nenhum registro encontrado</td></tr>';
+        atualizarBotaoMais();
         return;
     }
 
-    elements.tbody.innerHTML = dados.map((row, index) => {
-        const valIn = parseInt(row.total_in) || 0;
-        const valOut = parseInt(row.total_out) || 0;
-        const dataFmt = new Date(row.event_time).toLocaleString('pt-BR');
+    mostrarMais();
+}
 
-        return `
-            <tr data-index="${index}">
-                <td><input type="checkbox" class="row-check" data-index="${index}"></td>
-                <td>${dataFmt}</td>
-                <td>${escapar(row.camera_friendly_name)} (${escapar(row.camera_serial || 'S/N')})</td>
-                <td>${escapar(row.zone)}</td>
-                <td class="direction-IN">${valIn}</td>
-                <td class="direction-OUT">${valOut}</td>
-                <td><button class="btn-export-row" onclick="exportarLinha(${index})">Exportar</button></td>
-            </tr>
-        `;
-    }).join('');
+let mostradas = 0;
 
-    elements.checkAll.checked = false;
-    elements.checkAll.indeterminate = false;
+function linhaDaTabela(row, index) {
+    const marcada = selectedRows.has(index);
 
-    elements.tbody.querySelectorAll('.row-check').forEach(chk => {
-        chk.addEventListener('change', () => {
-            const idx = Number(chk.dataset.index);
-            if (chk.checked) selectedRows.add(idx);
-            else selectedRows.delete(idx);
-            chk.closest('tr').classList.toggle('row-selected', chk.checked);
-            atualizarBarraSelecao();
-        });
-    });
+    return `
+        <tr data-index="${index}" class="${marcada ? 'row-selected' : ''}">
+            <td><input type="checkbox" class="row-check" data-index="${index}" ${marcada ? 'checked' : ''}></td>
+            <td>${new Date(row.event_time).toLocaleDateString('pt-BR')} · ${faixa(new Date(row.event_time).getHours())}</td>
+            <td>${escapar(row.camera_friendly_name)} (${escapar(row.camera_serial || 'S/N')})</td>
+            <td>${escapar(row.zone)}</td>
+            <td class="direction-IN">${parseInt(row.total_in) || 0}</td>
+            <td class="direction-OUT">${parseInt(row.total_out) || 0}</td>
+            <td><button class="btn-export-row" onclick="exportarLinha(${index})">Exportar</button></td>
+        </tr>
+    `;
+}
+
+function mostrarMais() {
+    const lote = currentReportData.slice(mostradas, mostradas + POR_VEZ);
+    elements.tbody.insertAdjacentHTML('beforeend', lote.map((row, i) => linhaDaTabela(row, mostradas + i)).join(''));
+    mostradas += lote.length;
+    atualizarBotaoMais();
+}
+
+function atualizarBotaoMais() {
+    const botao = document.getElementById('btn-mais');
+    const faltam = currentReportData.length - mostradas;
+    botao.style.display = faltam > 0 ? 'block' : 'none';
+    botao.textContent = `Mostrar mais (${mostradas.toLocaleString('pt-BR')} de ${currentReportData.length.toLocaleString('pt-BR')})`;
 }
 
 function atualizarBarraSelecao() {
@@ -247,14 +252,26 @@ function atualizarBarraSelecao() {
     }
 }
 
+elements.tbody.addEventListener('change', (e) => {
+    if (!e.target.classList.contains('row-check')) return;
+
+    const indice = Number(e.target.dataset.index);
+    if (e.target.checked) selectedRows.add(indice);
+    else selectedRows.delete(indice);
+    e.target.closest('tr').classList.toggle('row-selected', e.target.checked);
+    atualizarBarraSelecao();
+});
+
+document.getElementById('btn-mais').addEventListener('click', mostrarMais);
+
 elements.checkAll.addEventListener('change', () => {
     const marcar = elements.checkAll.checked;
     selectedRows.clear();
+    if (marcar) currentReportData.forEach((_, i) => selectedRows.add(i));
 
     elements.tbody.querySelectorAll('.row-check').forEach(chk => {
         chk.checked = marcar;
         chk.closest('tr').classList.toggle('row-selected', marcar);
-        if (marcar) selectedRows.add(Number(chk.dataset.index));
     });
 
     atualizarBarraSelecao();
@@ -295,8 +312,7 @@ async function prepararRelatorio(dados, completo) {
             ...consulta,
             estacao,
             geradoEm: new Date().toLocaleString('pt-BR'),
-            anterior: completo ? anterior : null,
-            aviso: currentReportData.length >= LIMITE ? `Atenção: a consulta bateu o limite de ${LIMITE.toLocaleString('pt-BR')} registros. Diminua o período.` : ''
+            anterior: completo ? anterior : null
         }
     }
 }

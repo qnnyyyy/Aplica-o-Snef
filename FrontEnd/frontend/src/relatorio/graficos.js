@@ -17,18 +17,21 @@ const fundoBranco = {
 const valoresNasBarras = {
     id: 'valoresNasBarras',
     afterDatasetsDraw: (grafico) => {
-        if (grafico.data.labels.length > 24) return
         const { ctx } = grafico
         const deitado = grafico.options.indexAxis === 'y'
+        const soPico = grafico.data.labels.length > 8
 
         ctx.save()
-        ctx.font = '11px Arial'
-        ctx.fillStyle = CORES.texto
+        ctx.font = 'bold 12px Arial'
         ctx.textAlign = deitado ? 'left' : 'center'
         ctx.textBaseline = deitado ? 'middle' : 'bottom'
         grafico.data.datasets.forEach((serie, i) => {
+            const pico = Math.max(...serie.data)
+            ctx.fillStyle = serie.backgroundColor
             grafico.getDatasetMeta(i).data.forEach((barra, j) => {
-                if (serie.data[j]) ctx.fillText(numero(serie.data[j]), barra.x + (deitado ? 4 : 0), barra.y - (deitado ? 0 : 2))
+                const valor = serie.data[j]
+                if (!valor || (soPico && j !== serie.data.indexOf(pico))) return
+                ctx.fillText(numero(valor), barra.x + (deitado ? 4 : 0), barra.y - (deitado ? 0 : 3))
             })
         })
         ctx.restore()
@@ -48,6 +51,7 @@ export function configurar(titulo, rotulos, itens, { deitado = false } = {}) {
         options: {
             indexAxis: deitado ? 'y' : 'x',
             animation: false,
+            interaction: { mode: 'index', intersect: false, axis: deitado ? 'y' : 'x' },
             layout: { padding: { top: 6, right: deitado ? 48 : 12 } },
             plugins: {
                 title: { display: true, text: titulo, color: CORES.escuro, font: { size: 15, weight: 'bold' }, align: 'start' },

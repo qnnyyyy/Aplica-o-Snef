@@ -2,6 +2,7 @@ import { indicadores, faixa, numero } from './dados.js'
 import { CORES } from './graficos.js'
 
 const MARGEM = 12
+const DIAS_COM_HORA = 7
 const VERDE = [54, 141, 109]
 const ESCURO = [31, 92, 70]
 const CLARO = [234, 245, 240]
@@ -30,11 +31,6 @@ function topo(doc, contexto, logo) {
     doc.setFontSize(9)
     const linhas = [`Período: ${contexto.periodo}`, `Horário: ${contexto.horario}`, `Zona: ${contexto.zona}   ·   Câmera: ${contexto.camera}`]
     linhas.forEach((texto, i) => doc.text(texto, MARGEM, 37 + i * 4.6))
-
-    if (contexto.aviso) {
-        doc.setTextColor(...rgb(CORES.saidas))
-        doc.text(contexto.aviso, MARGEM, 37 + linhas.length * 4.6)
-    }
 
     return 55
 }
@@ -164,7 +160,7 @@ export function rodapes(doc, texto) {
     }
 }
 
-export function gerarPdf({ linhas, resumo, contexto, graficos, logo }) {
+export function gerarPdf({ resumo, contexto, graficos, logo }) {
     const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true })
     const inteiro = (n) => numero(n)
 
@@ -193,17 +189,19 @@ export function gerarPdf({ linhas, resumo, contexto, graficos, logo }) {
 
     y = mapaDeCalor(doc, resumo, y)
 
-    y = secao(doc, 'Hora a hora', y, 40)
-    tabela(doc, y,
-        [{ titulo: 'Data' }, { titulo: 'Hora' }, { titulo: 'Câmera' }, { titulo: 'Zona' }, { titulo: 'Entradas', numero: true }, { titulo: 'Saídas', numero: true }],
-        resumo.porHora.map(l => [l.diaBr, faixa(l.hora), l.camera, l.zona, inteiro(l.entradas), inteiro(l.saidas)]),
-        ['Total', '', '', '', inteiro(resumo.entradas), inteiro(resumo.saidas)])
-
-    y = secao(doc, 'Todos os registros', doc.lastAutoTable.finalY + 7, 40)
-    tabela(doc, y,
-        [{ titulo: 'Data/Hora' }, { titulo: 'Câmera' }, { titulo: 'Serial' }, { titulo: 'Zona' }, { titulo: 'Entradas', numero: true }, { titulo: 'Saídas', numero: true }],
-        linhas.map(l => [l.momento.toLocaleString('pt-BR'), l.camera, l.serial, l.zona, inteiro(l.entradas), inteiro(l.saidas)]),
-        ['Total', '', '', '', inteiro(resumo.entradas), inteiro(resumo.saidas)])
+    if (resumo.dias.length <= DIAS_COM_HORA) {
+        y = secao(doc, 'Hora a hora', y, 40)
+        tabela(doc, y,
+            [{ titulo: 'Data' }, { titulo: 'Hora' }, { titulo: 'Câmera' }, { titulo: 'Zona' }, { titulo: 'Entradas', numero: true }, { titulo: 'Saídas', numero: true }],
+            resumo.porHora.map(l => [l.diaBr, faixa(l.hora), l.camera, l.zona, inteiro(l.entradas), inteiro(l.saidas)]),
+            ['Total', '', '', '', inteiro(resumo.entradas), inteiro(resumo.saidas)])
+    } else {
+        y = secao(doc, 'Hora a hora', y, 14)
+        doc.setFont('helvetica', 'normal')
+        doc.setFontSize(9)
+        doc.setTextColor(110, 110, 110)
+        doc.text(`Em períodos acima de ${DIAS_COM_HORA} dias, a lista hora a hora fica só no Excel.`, MARGEM, y + 3)
+    }
 
     rodapes(doc, `SNEF · ${contexto.estacao} · ${contexto.periodo}`)
 
