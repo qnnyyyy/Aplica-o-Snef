@@ -144,6 +144,34 @@ function descrever(filtros) {
     }
 }
 
+let ocorrencias = []
+const gestor = ['admin', 'dono'].includes((localStorage.getItem('role') || '').toLowerCase())
+
+async function chamarOcorrencias(caminho = '', opcoes = {}) {
+    const response = await fetch(`${API_BASE_URL}/ocorrencias${caminho}`, {
+        ...opcoes,
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}`, 'Content-Type': 'application/json' }
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.message);
+    return result.data;
+}
+
+async function carregarOcorrencias() {
+    const { dateStart, dateEnd } = lerFiltros()
+    ocorrencias = await chamarOcorrencias(`?${new URLSearchParams({ dateStart, dateEnd })}`).catch(() => [])
+
+    document.getElementById('ocorrencias-total').textContent = ocorrencias.length ? `(${ocorrencias.length})` : ''
+    document.getElementById('lista-ocorrencias').innerHTML = ocorrencias.length
+        ? ocorrencias.map(o => `
+            <li>
+                <strong>${o.dia.split('-').reverse().join('/')}</strong>
+                <span>${escapar(o.tipo)}: ${escapar(o.texto)}</span>
+                ${gestor ? `<button type="button" data-id="${o.id}" title="Apagar"><i class="fa-solid fa-trash"></i></button>` : ''}
+            </li>`).join('')
+        : '<li>Nada anotado neste período</li>'
+}
+
 async function buscarRelatorio() {
     elements.btnApply.disabled = true;
     elements.btnApply.textContent = "Buscando...";
@@ -155,6 +183,7 @@ async function buscarRelatorio() {
         const [dados, totais] = await Promise.all([consultar(filtros), totaisDoPeriodoAnterior(filtros).catch(() => null)])
         currentReportData = dados;
         anterior = totais;
+        await carregarOcorrencias();
         consulta = descricao;
         renderizarTabela(currentReportData);
         renderizarResumo(currentReportData);
@@ -312,7 +341,8 @@ async function prepararRelatorio(dados, completo) {
             ...consulta,
             estacao,
             geradoEm: new Date().toLocaleString('pt-BR'),
-            anterior: completo ? anterior : null
+            anterior: completo ? anterior : null,
+            ocorrencias
         }
     }
 }
@@ -401,5 +431,36 @@ document.getElementById('btn-limpar').addEventListener('click', () => {
     atualizarDropdowns(true)
     marcarAtalho(null)
 })
+
+const formulario = document.getElementById('form-ocorrencia')
+formulario.hidden = !gestor
+document.getElementById('oc-dia').value = isoLocal(new Date())
+
+formulario.addEventListener('submit', async (e) => {
+    e.preventDefault()
+    try {
+        await chamarOcorrencias('', {
+            method: 'POST',
+            body: JSON.stringify({ dia: valorDe('oc-dia'), tipo: valorDe('oc-tipo'), texto: valorDe('oc-texto') })
+        })
+        document.getElementById('oc-texto').value = ''
+        await carregarOcorrencias()
+    } catch (err) {
+        alert(err.message)
+    }
+})
+
+document.getElementById('lista-ocorrencias').addEventListener('click', async (e) => {
+    const botao = e.target.closest('button[data-id]')
+    if (!botao || !confirm('Apagar esta anotação?')) return
+    try {
+        await chamarOcorrencias(`/${botao.dataset.id}`, { method: 'DELETE' })
+        await carregarOcorrencias()
+    } catch (err) {
+        alert(err.message)
+    }
+})
+
+document.getElementById('ocorrencias').addEventListener('toggle', (e) => { if (e.target.open) carregarOcorrencias() })
 
 document.addEventListener('DOMContentLoaded', carregarFiltros);

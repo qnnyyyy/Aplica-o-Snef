@@ -181,6 +181,13 @@ export function gerarPdf({ resumo, contexto, graficos, logo }) {
         [{ titulo: 'Zona' }, { titulo: 'Entradas', numero: true }, { titulo: 'Saídas', numero: true }, { titulo: '% entradas', numero: true }],
         resumo.zonas.map(z => [z.zona, inteiro(z.entradas), inteiro(z.saidas), numero(z.parte * 100) + '%']))
 
+    if (contexto.ocorrencias?.length) {
+        y = secao(doc, 'Ocorrências do período', y)
+        y = tabela(doc, y,
+            [{ titulo: 'Data' }, { titulo: 'Tipo' }, { titulo: 'O que aconteceu' }],
+            contexto.ocorrencias.map(o => [o.dia.split('-').reverse().join('/'), o.tipo, o.texto]))
+    }
+
     y = secao(doc, 'Por dia', y)
     y = tabela(doc, y,
         [{ titulo: 'Data' }, { titulo: 'Semana' }, { titulo: 'Entradas', numero: true }, { titulo: 'Saídas', numero: true }],

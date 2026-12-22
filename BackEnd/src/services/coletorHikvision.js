@@ -9,11 +9,13 @@ const SINAL_DE_VIDA_MS = 5 * 60000
 const RECARREGAR_MS = 30000
 
 const ARQUIVO_DE_ESTADO = path.join(gravador.PASTA, 'contagem.json')
+const ARQUIVO_DE_PENDENTES = path.join(gravador.PASTA, 'pendentes.json')
 
 const monitoradas = new Map()
 let banco = null
 let ultimaCarga = 0
 let ultimosTotais = {}
+let pendentesSalvos = {}
 let ocupado = false
 
 function lerEstado() {
@@ -27,6 +29,25 @@ function lerEstado() {
 function salvarEstado() {
     fs.mkdirSync(path.dirname(ARQUIVO_DE_ESTADO), { recursive: true })
     fs.writeFileSync(ARQUIVO_DE_ESTADO, JSON.stringify(ultimosTotais))
+}
+
+function lerPendentes() {
+    try {
+        return JSON.parse(fs.readFileSync(ARQUIVO_DE_PENDENTES, 'utf8'))
+    } catch {
+        return {}
+    }
+}
+
+// fica em disco pra não perder contagem se a internet cair ou o computador desligar
+function salvarPendentes(item) {
+    const id = item.camera.id
+    if (item.pendentes.size) pendentesSalvos[id] = [...item.pendentes]
+    else delete pendentesSalvos[id]
+
+    fs.mkdirSync(path.dirname(ARQUIVO_DE_PENDENTES), { recursive: true })
+    fs.writeFileSync(ARQUIVO_DE_PENDENTES + '.tmp', JSON.stringify(pendentesSalvos))
+    fs.renameSync(ARQUIVO_DE_PENDENTES + '.tmp', ARQUIVO_DE_PENDENTES)
 }
 
 const diaDeHoje = () => new Date().toLocaleDateString('sv-SE')
@@ -73,6 +94,7 @@ function registrarTotal(item, fonte, total) {
         balde.entradas += novo.entradas
         balde.saidas += novo.saidas
         item.pendentes.set(minuto, balde)
+        salvarPendentes(item)
         item.ultimaPassagem = new Date()
     }
 }
@@ -112,6 +134,7 @@ async function descarregar(item, conectada) {
         if (minuto >= minutoAtual) continue
         await gravarLinha(item, minuto, balde.entradas, balde.saidas)
         item.pendentes.delete(minuto)
+        salvarPendentes(item)
     }
 
     if (conectada && agora - item.ultimaLinha >= SINAL_DE_VIDA_MS) {
@@ -259,7 +282,7 @@ async function carregarCameras() {
             senha,
             assinatura,
             canal: 102,
-            pendentes: new Map(),
+            pendentes: new Map(pendentesSalvos[camera.id] || []),
             ultimaLinha: 0,
             tentarEventosEm: 0,
             tentarGravarEm: 0
@@ -273,8 +296,12 @@ async function ciclo() {
 
     try {
         if (Date.now() - ultimaCarga >= RECARREGAR_MS) {
-            await carregarCameras()
-            ultimaCarga = Date.now()
+            try {
+                await carregarCameras()
+                ultimaCarga = Date.now()
+            } catch (falha) {
+                console.error('Sem acesso ao banco, a contagem segue guardada no computador:', falha.message)
+            }
             gravador.organizar()
         }
         for (const item of monitoradas.values()) acompanhar(item)
@@ -307,9 +334,15 @@ function situacao(cameraId) {
     }
 }
 
+function totais(cameraId) {
+    const total = ultimosTotais[cameraId]
+    return total && monitoradas.has(cameraId) ? { entradas: total.entradas, saidas: total.saidas } : null
+}
+
 function start(dbPromise) {
     banco = dbPromise
     ultimosTotais = lerEstado()
+    pendentesSalvos = lerPendentes()
 
     if (process.env.CAMERAS_COLETA === 'false') return
 
@@ -317,4 +350,4 @@ function start(dbPromise) {
     setInterval(ciclo, INTERVALO_MS)
 }
 
-module.exports = { start, recarregar, situacao, calcularNovos }
+module.exports = { start, recarregar, situacao, totais, calcularNovos }

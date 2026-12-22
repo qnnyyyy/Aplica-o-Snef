@@ -63,13 +63,14 @@ const estiloDe = (coluna, indice) => ({
 function tabela(wb, nome, titulo, colunas, linhas) {
     const ws = novaAba(wb, nome, colunas.map(c => c.largura), { state: 'frozen', ySplit: 4 })
     faixaDeTitulo(ws, titulo, colunas.length)
-    ws.getCell(2, 1).value = 'Use as setas do cabeçalho para filtrar. A linha TOTAL soma só o que estiver aparecendo.'
+    const temTotal = colunas.some(c => c.soma)
+    ws.getCell(2, 1).value = 'Use as setas do cabeçalho para filtrar.' + (temTotal ? ' A linha TOTAL soma só o que estiver aparecendo.' : '')
     ws.getCell(2, 1).font = { italic: true, size: 9, color: { argb: ARGB.suave } }
 
     const primeira = 5
     const ultima = primeira + linhas.length - 1
 
-    ws.getCell(3, 1).value = 'TOTAL'
+    ws.getCell(3, 1).value = temTotal ? 'TOTAL' : null
     ws.getCell(3, 1).font = { bold: true }
     colunas.forEach((coluna, i) => {
         if (!coluna.soma) return
@@ -80,7 +81,7 @@ function tabela(wb, nome, titulo, colunas, linhas) {
         celula.font = { bold: true, size: 12, color: { argb: ARGB[coluna.chave] || ARGB.texto } }
         celula.alignment = { horizontal: 'center' }
     })
-    for (let i = 1; i <= colunas.length; i++) ws.getCell(3, i).fill = preencher(ARGB.claro)
+    for (let i = 1; temTotal && i <= colunas.length; i++) ws.getCell(3, i).fill = preencher(ARGB.claro)
 
     cabecalho(ws, 4, 1, colunas.map(c => c.titulo))
     linhas.forEach((linha, indice) => {
@@ -280,6 +281,15 @@ export function montarLivro(dados, ExcelJS = window.ExcelJS) {
         { titulo: 'Dia', chave: 'diaBr', largura: 13, centro: true },
         { titulo: 'Hora (0 a 23)', chave: 'hora', largura: 15, centro: true }
     ], comData(linhas).map(l => ({ ...l, faixaHora: faixa(l.hora) })))
+
+    const ocorrencias = dados.contexto.ocorrencias || []
+    if (ocorrencias.length) {
+        tabela(wb, 'Ocorrências', 'Ocorrências do período', [
+            { titulo: 'Data', chave: 'data', largura: 14, centro: true },
+            { titulo: 'Tipo', chave: 'tipo', largura: 16 },
+            { titulo: 'O que aconteceu', chave: 'texto', largura: 70 }
+        ], ocorrencias.map(o => ({ ...o, data: o.dia.split('-').reverse().join('/') })))
+    }
 
     return wb
 }

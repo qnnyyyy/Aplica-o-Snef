@@ -1,10 +1,54 @@
 const NOVIDADES = [
     {
+        id: 'sem-contagem',
+        titulo: 'Aviso de câmera sem contar',
+        frase: 'A câmera responde, mas não conta ninguém: o sistema avisa.',
+        itens: [
+            'Faixa de alerta na tela inicial e e-mail para os administradores',
+            'O tempo e o horário do aviso são ajustáveis em Permissões'
+        ],
+        figuras: [],
+        telas: [['permissoes.html', 'Ajustar o aviso', true]]
+    },
+    {
+        id: 'conferencia',
+        titulo: 'Conferência de contagem',
+        frase: 'Saiba quanto a câmera está acertando.',
+        itens: [
+            'Conte as passagens olhando a imagem ao vivo',
+            'O sistema compara com a câmera e guarda a taxa de acerto'
+        ],
+        figuras: [],
+        telas: [['conferencia.html', 'Conferir uma câmera', true]]
+    },
+    {
+        id: 'ocorrencias',
+        titulo: 'Ocorrências do dia',
+        frase: 'O motivo de um dia fora do normal fica anotado junto dos números.',
+        itens: [
+            'Jogo, greve, chuva ou manutenção, anotados na tela de relatórios',
+            'Aparecem na tela inicial, no Excel e no PDF'
+        ],
+        figuras: [],
+        telas: [['reports.html', 'Abrir os relatórios']]
+    },
+    {
+        id: 'resumo-diario',
+        titulo: 'Resumo do dia por e-mail',
+        frase: 'O movimento de ontem na caixa de entrada, sem abrir o sistema.',
+        itens: [
+            'Entradas, saídas, horário mais forte e comparação com a semana anterior',
+            'Cada pessoa liga ou desliga no próprio perfil'
+        ],
+        figuras: [],
+        telas: [['usuario.html', 'Abrir o perfil']]
+    },
+    {
         id: 'central',
         titulo: 'Central da Rede',
         frase: 'Todas as estações em uma tela, com prioridade para quem precisa de ação.',
         itens: [
-            'Pessoas, entradas e câmeras da rede inteira, ao vivo',
+            'Entradas, saídas e câmeras da rede inteira, ao vivo',
             'Estações em situação crítica ou de atenção aparecem primeiro',
             'Um clique abre a estação escolhida'
         ],

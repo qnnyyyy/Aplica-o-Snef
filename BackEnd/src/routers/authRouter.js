@@ -729,7 +729,7 @@ module.exports = function (dbPromise) {
         }
     })
 
-    const PREFERENCIAS = ['notify_cameras', 'notify_weekly', 'notify_audit']
+    const PREFERENCIAS = ['notify_cameras', 'notify_daily', 'notify_weekly', 'notify_audit']
 
     router.get('/email-preferences', simpleAuthMiddleware, async (req, res) => {
         try {

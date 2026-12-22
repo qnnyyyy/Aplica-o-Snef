@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SNEF | Conferir contagem</title>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script>
+        (function() {
+            if (!localStorage.getItem('token')) window.location.href = 'login.html';
+            if (!['admin', 'dono'].includes((localStorage.getItem('role') || '').toLowerCase())) window.location.href = 'index.html';
+        })();
+    </script>
+    <style>
+        :root { --verde: #368D6D; --borda: #E0E0E0; }
+        * { box-sizing: border-box; }
+        body { font-family: 'Montserrat', sans-serif; background: #F4F7F9; color: #333; margin: 0; padding: 15px; }
+        header { display: flex; justify-content: space-between; align-items: center; max-width: 1100px; margin: 0 auto 16px; }
+        header h1 { margin: 0; color: var(--verde); letter-spacing: 3px; font-size: 1.7em; }
+        header a { background: var(--verde); color: #fff; text-decoration: none; border-radius: 6px; padding: 10px 16px; font-weight: 600; font-size: 0.9em; }
+        .quadro { background: #fff; border: 1px solid var(--borda); border-radius: 12px; padding: 18px; max-width: 1100px; margin: 0 auto 14px; }
+        .quadro h2 { margin: 0 0 6px; color: #1F5C46; font-size: 1.15em; }
+        .explica { color: #666; font-size: 0.88em; margin: 0 0 14px; }
+        select, button { font-family: 'Montserrat', sans-serif; }
+        select { padding: 10px; border: 1px solid var(--borda); border-radius: 6px; min-width: 220px; }
+        .principal { background: var(--verde); color: #fff; border: 0; border-radius: 20px; padding: 11px 22px; font-weight: 700; cursor: pointer; }
+        .principal:disabled { background: #bbb; cursor: not-allowed; }
+        .secundario { background: #fff; color: #666; border: 1.5px solid var(--borda); border-radius: 20px; padding: 10px 18px; font-weight: 600; cursor: pointer; }
+        .linha { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+        .palco { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; }
+        .palco img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #1c1c1c; border-radius: 8px; }
+        .botoes { display: flex; flex-direction: column; gap: 10px; }
+        .contar { flex: 1; border: 0; border-radius: 12px; color: #fff; cursor: pointer; font-weight: 700; font-size: 1.05em; min-height: 90px; }
+        .contar strong { display: block; font-size: 2.6em; }
+        .entra { background: #2E8B57; }
+        .sai { background: #C0392B; }
+        .contar:disabled { opacity: 0.45; cursor: not-allowed; }
+        .desfazer { display: flex; gap: 8px; justify-content: center; }
+        #aviso { font-size: 0.85em; color: #b36b00; margin: 6px 0 0; }
+        #resultado { display: none; text-align: center; }
+        #resultado .nota { font-size: 3.2em; font-weight: 700; color: #1F5C46; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.85em; }
+        th, td { padding: 9px; text-align: left; border-bottom: 1px solid var(--borda); }
+        th { background: #eef1f3; }
+        .rolar { overflow-x: auto; }
+        @media (max-width: 800px) { .palco { grid-template-columns: 1fr; } }
+    </style>
+    <script type="module" src="./src/session.js"></script>
+</head>
+<body>
+
+<header>
+    <a href="index.html"><i class="fa-solid fa-house"></i> Home</a>
+    <h1>SNEF</h1>
+    <a href="camera.html"><i class="fa-solid fa-video"></i> Câmeras</a>
+</header>
+
+<div class="quadro">
+    <h2>Conferir a contagem da câmera</h2>
+    <p class="explica">Assista a câmera ao vivo e toque em Entrou ou Saiu a cada pessoa que passar. No final o sistema compara com o que a câmera contou e mostra a taxa de acerto. Atalhos no teclado: E para entrou, S para saiu.</p>
+    <div class="linha">
+        <select id="camera"></select>
+        <button type="button" class="principal" id="iniciar">Começar a conferir</button>
+        <button type="button" class="principal" id="encerrar" hidden>Encerrar e comparar</button>
+        <button type="button" class="secundario" id="cancelar" hidden>Cancelar</button>
+        <strong id="tempo"></strong>
+    </div>
+    <p id="aviso"></p>
+    <div class="palco">
+        <img id="imagem" alt="Imagem ao vivo da câmera">
+        <div class="botoes">
+            <button type="button" class="contar entra" id="mais-entrada" disabled>Entrou<strong id="n-entrada">0</strong></button>
+            <button type="button" class="contar sai" id="mais-saida" disabled>Saiu<strong id="n-saida">0</strong></button>
+            <div class="desfazer">
+                <button type="button" class="secundario" id="menos-entrada" disabled>Tirar 1 entrada</button>
+                <button type="button" class="secundario" id="menos-saida" disabled>Tirar 1 saída</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="quadro" id="resultado">
+    <h2>Resultado</h2>
+    <div class="nota" id="nota"></div>
+    <p id="detalhe"></p>
+</div>
+
+<div class="quadro">
+    <h2>Conferências anteriores</h2>
+    <div class="rolar">
+        <table>
+            <thead><tr><th>Quando</th><th>Câmera</th><th>Duração</th><th>Entradas (câmera / você)</th><th>Saídas (câmera / você)</th><th>Acerto</th><th>Quem</th></tr></thead>
+            <tbody id="historico"></tbody>
+        </table>
+    </div>
+</div>
+
+<script type="module" src="./src/controllers/conferencia.js"></script>
+</body>
+</html>

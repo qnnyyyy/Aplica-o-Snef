@@ -9,6 +9,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 static class Tema
 {
@@ -121,8 +122,9 @@ class Janela : Form
 {
     const int Porta = 3001;
     const int Largura = 440;
-    const int AlturaFechada = 548;
-    const int AlturaAberta = 748;
+    const int AlturaFechada = 578;
+    const int AlturaAberta = 778;
+    const string ChaveDoWindows = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
     enum Estado { Desligado, Ligando, Ligado, PorFora, Problema }
 
@@ -133,6 +135,11 @@ class Janela : Form
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr janela, int atributo, ref int valor, int tamanho);
 
     static bool abrirNavegador = true;
+    static bool ligouComOWindows;
+    int quedas;
+    DateTime ultimaQueda;
+    DateTime? religarEm;
+    CheckBox comWindows;
 
     readonly float escala;
     readonly string pastaDoApp = AppDomain.CurrentDomain.BaseDirectory;
@@ -156,7 +163,8 @@ class Janela : Form
     [STAThread]
     static void Main(string[] args)
     {
-        abrirNavegador = Array.IndexOf(args, "/semnavegador") < 0;
+        ligouComOWindows = Array.IndexOf(args, "/iniciodowindows") >= 0;
+        abrirNavegador = !ligouComOWindows && Array.IndexOf(args, "/semnavegador") < 0;
         SetProcessDPIAware();
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
@@ -232,7 +240,7 @@ class Janela : Form
             Invalidate();
         };
 
-        caixa.SetBounds(S(36), S(548), S(368), S(180));
+        caixa.SetBounds(S(36), S(578), S(368), S(180));
         caixa.Multiline = true;
         caixa.ReadOnly = true;
         caixa.ScrollBars = ScrollBars.Vertical;
@@ -244,6 +252,22 @@ class Janela : Form
         caixa.TabStop = false;
         Controls.Add(caixa);
 
+        comWindows = new CheckBox
+        {
+            Text = "ligar sozinho quando o computador ligar",
+            Font = fonteTexto,
+            ForeColor = Tema.Texto,
+            BackColor = Tema.Fundo,
+            AutoSize = false,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Cursor = Cursors.Hand,
+            TabStop = false,
+            Checked = LigaComOWindows()
+        };
+        comWindows.SetBounds(S(84), S(508), S(300), S(24));
+        comWindows.CheckedChanged += delegate { MarcarInicio(comWindows.Checked); };
+        Controls.Add(comWindows);
+
         relogio.Tick += Conferir;
         pulso.Tick += delegate
         {
@@ -251,6 +275,21 @@ class Janela : Form
             Invalidate(new Rectangle(S(36), S(206), S(64), S(72)));
         };
         Atualizar();
+    }
+
+    static bool LigaComOWindows()
+    {
+        using (var chave = Registry.CurrentUser.OpenSubKey(ChaveDoWindows))
+            return chave != null && chave.GetValue("SnefCount") != null;
+    }
+
+    static void MarcarInicio(bool sim)
+    {
+        using (var chave = Registry.CurrentUser.CreateSubKey(ChaveDoWindows))
+        {
+            if (sim) chave.SetValue("SnefCount", "\"" + Application.ExecutablePath + "\" /iniciodowindows");
+            else chave.DeleteValue("SnefCount", false);
+        }
     }
 
     int S(float valor)
@@ -290,6 +329,7 @@ class Janela : Form
         relogio.Start();
         pulso.Start();
         Ligar(true);
+        if (ligouComOWindows) WindowState = FormWindowState.Minimized;
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
@@ -357,9 +397,9 @@ class Janela : Form
         Tema.Escrever(g, titulo, fonteEstado, Tema.Texto, new RectangleF(S(104), S(212), S(300), S(36)), StringAlignment.Near);
         Tema.Escrever(g, frase, fonteTexto, Tema.Suave, new RectangleF(S(105), S(246), S(300), S(34)), StringAlignment.Near);
 
-        Tema.Escrever(g, "pode minimizar de boa · fechar desliga tudo", fonteTexto, Tema.Suave, new RectangleF(0, S(510), S(Largura), S(22)), StringAlignment.Center);
+        Tema.Escrever(g, "pode minimizar de boa · fechar desliga tudo", fonteTexto, Tema.Suave, new RectangleF(0, S(540), S(Largura), S(22)), StringAlignment.Center);
 
-        if (caixa.Visible) Tema.Preencher(g, new RectangleF(S(24), S(540), S(392), S(196)), S(18), Color.White);
+        if (caixa.Visible) Tema.Preencher(g, new RectangleF(S(24), S(570), S(392), S(196)), S(18), Color.White);
     }
 
     void Descrever(out string titulo, out string frase, out Color cor)
@@ -385,7 +425,7 @@ class Janela : Form
                 break;
             case Estado.Problema:
                 titulo = "Ops, algo deu errado";
-                frase = "clique em ver detalhes ou tente iniciar de novo";
+                frase = religarEm != null ? "vou tentar ligar de novo sozinho" : "clique em ver detalhes ou tente iniciar de novo";
                 cor = Tema.Vermelho;
                 break;
             default:
@@ -496,6 +536,7 @@ class Janela : Form
 
     void Desligar()
     {
+        religarEm = null;
         if (servidor == null) return;
 
         var processo = servidor;
@@ -517,7 +558,15 @@ class Janela : Form
         {
             servidor = null;
             estado = Estado.Problema;
+            AgendarReligada();
             Atualizar();
+            return;
+        }
+
+        if (religarEm != null && DateTime.Now >= religarEm)
+        {
+            religarEm = null;
+            Ligar(false);
             return;
         }
 
@@ -532,12 +581,21 @@ class Janela : Form
         {
             Desligar();
             estado = Estado.Problema;
+            AgendarReligada();
             Atualizar();
         }
         else if (estado == Estado.Ligado)
         {
             Invalidate(new Rectangle(S(104), S(246), S(300), S(34)));
         }
+    }
+
+    void AgendarReligada()
+    {
+        if (DateTime.Now - ultimaQueda > TimeSpan.FromMinutes(10)) quedas = 0;
+        ultimaQueda = DateTime.Now;
+        quedas++;
+        religarEm = DateTime.Now.AddSeconds(quedas <= 3 ? 5 : 60);
     }
 
     bool Confirmar()

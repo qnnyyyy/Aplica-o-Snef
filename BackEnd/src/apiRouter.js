@@ -3,6 +3,8 @@ const router = express.Router();
 const crypto = require('crypto');
 
 const { autenticar: simpleAuthMiddleware } = require('./sessao');
+const { ajustes, situacaoDasCameras } = require('./services/silencio');
+const resumoDiario = require('./services/resumoDiario');
 
 // o sinal de vida das Hikvision é uma linha zerada, que não precisa aparecer nas listas
 const SEM_SINAL_VAZIO = "NOT (IFNULL(rp.raw_json->>'$.Source', '') = 'hikvision' AND rp.raw_json->>'$.Data[0].CountingInfo[0].In' = '0' AND rp.raw_json->>'$.Data[0].CountingInfo[0].Out' = '0')";
@@ -76,6 +78,12 @@ module.exports = (dbPromise) => {
                 GROUP BY HOUR(rp.received_at)
                 ORDER BY hora`, params);
 
+            const { paradas } = await situacaoDasCameras(dbPromise, req.tenantId);
+            const [ocorrencias] = await dbPromise.query(
+                'SELECT tipo, texto FROM ocorrencias WHERE tenant_id = ? AND dia = CURDATE() ORDER BY id DESC',
+                [req.tenantId]
+            );
+
             res.json({
                 status: 'success',
                 data: {
@@ -84,7 +92,9 @@ module.exports = (dbPromise) => {
                     latestEvents: eventos,
                     cameraStatus: status,
                     availableCameras: cameras,
-                    hourlySeries: hourly
+                    hourlySeries: hourly,
+                    semContagem: paradas,
+                    ocorrenciasHoje: ocorrencias
                 }
             });
         } catch (err) { 
@@ -209,6 +219,7 @@ module.exports = (dbPromise) => {
             res.json({
                 status: 'success',
                 data: {
+                    silencio: await ajustes(dbPromise, req.tenantId),
                     tenant: tenant[0] || { id: req.tenantId, name: 'Cliente Padrão' },
                     stats: stats[0]
                 }
@@ -231,6 +242,40 @@ module.exports = (dbPromise) => {
             res.json({ status: 'success', data: { api_key: newKey } });
         } catch (err) {
             res.status(500).json({ status: 'error', message: 'Erro ao gerar nova chave' });
+        }
+    });
+
+    router.put('/tenant-info/silencio', simpleAuthMiddleware, async (req, res) => {
+        if (!['admin', 'dono'].includes(req.user.role)) {
+            return res.status(403).json({ status: 'error', message: 'Apenas admins podem alterar essas configurações' });
+        }
+
+        const { horas, de, ate } = req.body;
+        const inteiro = (n, minimo, maximo) => Number.isInteger(n) && n >= minimo && n <= maximo;
+
+        if (!inteiro(horas, 0, 24) || !inteiro(de, 0, 23) || !inteiro(ate, 1, 24) || de >= ate) {
+            return res.status(400).json({ status: 'error', message: 'Confira as horas: o início precisa ser antes do fim' });
+        }
+
+        try {
+            await dbPromise.query(
+                'UPDATE tenants SET silencio_horas = ?, silencio_de = ?, silencio_ate = ? WHERE id = ?',
+                [horas, de, ate, req.tenantId]
+            );
+            res.json({ status: 'success' });
+        } catch {
+            res.status(500).json({ status: 'error', message: 'Erro ao salvar configurações' });
+        }
+    });
+
+    router.post('/resumo-diario/enviar', simpleAuthMiddleware, async (req, res) => {
+        try {
+            const [[usuario]] = await dbPromise.query('SELECT name, email FROM users WHERE id = ?', [req.user.id]);
+            await resumoDiario.enviar(dbPromise, req.tenantId, [usuario]);
+            res.json({ status: 'success', data: { email: usuario.email } });
+        } catch (err) {
+            console.error('Erro ao enviar o resumo do dia:', err.message);
+            res.status(500).json({ status: 'error', message: 'Não foi possível enviar o e-mail' });
         }
     });
 

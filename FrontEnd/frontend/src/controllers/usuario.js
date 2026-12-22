@@ -76,7 +76,7 @@ document.addEventListener('DOMContentLoaded', carregarDadosUsuario)
 
 const prefsForm = document.getElementById('prefs-form')
 const prefsMessage = document.getElementById('prefs-message')
-const PREFERENCIAS = ['notify_cameras', 'notify_weekly', 'notify_audit']
+const PREFERENCIAS = ['notify_cameras', 'notify_daily', 'notify_weekly', 'notify_audit']
 
 function mostrarAvisoDePreferencias(texto, ok) {
     prefsMessage.textContent = texto
@@ -119,6 +119,25 @@ prefsForm.addEventListener('submit', async (e) => {
 })
 
 carregarPreferencias()
+
+document.getElementById('btn-resumo').addEventListener('click', async (e) => {
+    const botao = e.currentTarget
+    botao.disabled = true
+    mostrarAvisoDePreferencias('Enviando...', true)
+    try {
+        const response = await fetch(`/api/resumo-diario/enviar`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        })
+        const result = await response.json()
+        if (!response.ok) throw new Error(result.message)
+        mostrarAvisoDePreferencias(`Resumo enviado para ${result.data.email}.`, true)
+    } catch (err) {
+        mostrarAvisoDePreferencias(err.message || 'Não foi possível enviar.', false)
+    } finally {
+        botao.disabled = false
+    }
+})
 
 document.getElementById('btn-logout-all').addEventListener('click', async () => {
     if (!confirm('Isso encerra o seu acesso em todos os computadores e celulares, inclusive neste. Continuar?')) return

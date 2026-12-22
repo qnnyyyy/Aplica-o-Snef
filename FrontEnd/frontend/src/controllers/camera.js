@@ -73,7 +73,7 @@ function renderTable(cameras) {
             <td>${situacaoDa(c)}</td>
             <td>
                 <button class="btn-edit" data-id="${c.id}">Editar</button>
-                ${c.brand === 'hikvision' ? `<button class="btn-video" data-id="${c.id}"><i class="fa-solid fa-video"></i> Vídeos</button>` : ''}
+                ${c.brand === 'hikvision' ? `<button class="btn-video" data-id="${c.id}"><i class="fa-solid fa-video"></i> Vídeos</button> <a class="btn-conferir" href="conferencia.html?camera=${c.id}"><i class="fa-solid fa-check-double"></i> Conferir</a>` : ''}
             </td>
         </tr>
     `).join('')

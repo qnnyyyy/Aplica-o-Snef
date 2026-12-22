@@ -81,6 +81,12 @@ app.use('/api/system/backups', backupRouter(dbPromise))
 const statusRouter = require('./routers/statusRouter')
 app.use('/api/system/status', statusRouter(dbPromise))
 
+const ocorrenciasRouter = require('./routers/ocorrenciasRouter')
+app.use('/api/ocorrencias', ocorrenciasRouter(dbPromise))
+
+const conferenciasRouter = require('./routers/conferenciasRouter')
+app.use('/api/conferencias', conferenciasRouter(dbPromise))
+
 const networkRouter = require('./routers/networkRouter')
 app.use('/api/network', networkRouter(dbPromise))
 
@@ -202,6 +208,7 @@ app.listen(PORT, '0.0.0.0', async () => {
         require('./services/dataRetention').start(dbPromise)
         require('./services/cameraActivityReport').start(dbPromise)
         require('./services/dbBackup').start(dbPromise)
+        require('./services/resumoDiario').start(dbPromise)
         require('./services/coletorHikvision').start(dbPromise)
     } catch (e) {
         if (!process.env.DB_HOST) console.error('Arquivo .env não encontrado na pasta BackEnd.')

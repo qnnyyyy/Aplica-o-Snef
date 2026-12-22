@@ -245,6 +245,18 @@
         .grafico { position: relative; height: 300px; border: 1px solid var(--cor-borda-detalhe); border-radius: 8px; padding: 8px; }
         #btn-mais { display: block; margin: 14px auto 0; border: 1.5px solid var(--cor-azul-snef); background: #fff; color: var(--cor-azul-snef); border-radius: 20px; padding: 9px 22px; cursor: pointer; font-family: 'Montserrat', sans-serif; font-weight: 600; }
 
+        #ocorrencias { border: 1px solid var(--cor-borda-detalhe); border-radius: 8px; padding: 12px 14px; margin-top: 14px; }
+        #ocorrencias summary { cursor: pointer; font-weight: 700; color: #1F5C46; }
+        #ocorrencias .explica { font-size: 0.82em; color: #666; }
+        #form-ocorrencia { display: flex; gap: 8px; flex-wrap: wrap; }
+        #form-ocorrencia[hidden] { display: none; }
+        #form-ocorrencia input, #form-ocorrencia select { padding: 8px; border: 1px solid var(--cor-borda-detalhe); border-radius: 6px; font-family: inherit; }
+        #oc-texto { flex: 1; min-width: 200px; }
+        #form-ocorrencia button { background: var(--cor-azul-snef); color: #fff; border: 0; border-radius: 6px; padding: 8px 18px; font-weight: 600; cursor: pointer; }
+        #lista-ocorrencias { list-style: none; padding: 0; margin: 10px 0 0; font-size: 0.86em; }
+        #lista-ocorrencias li { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--cor-borda-detalhe); }
+        #lista-ocorrencias button { margin-left: auto; border: 0; background: none; color: #b3261e; cursor: pointer; }
+
         @media (min-width: 768px) {
             body { padding: 20px; }
             #header-snef { flex-direction: row; justify-content: space-between; }
@@ -310,6 +322,18 @@
             <div class="grafico"><canvas id="grafico-camera"></canvas></div>
         </div>
     </div>
+
+    <details id="ocorrencias">
+        <summary><i class="fa-solid fa-note-sticky"></i> Ocorrências do período <span id="ocorrencias-total"></span></summary>
+        <p class="explica">Anote o que explica um dia fora do normal (jogo, greve, chuva, manutenção). As anotações vão junto no Excel e no PDF.</p>
+        <form id="form-ocorrencia" hidden>
+            <input type="date" id="oc-dia" required>
+            <select id="oc-tipo"><option>Evento</option><option>Manutenção</option><option>Paralisação</option><option>Clima</option><option>Outro</option></select>
+            <input type="text" id="oc-texto" maxlength="200" placeholder="O que aconteceu?" required>
+            <button type="submit">Anotar</button>
+        </form>
+        <ul id="lista-ocorrencias"></ul>
+    </details>
 
     <div class="table-responsive">
         <table id="results-table" style="display: none;">

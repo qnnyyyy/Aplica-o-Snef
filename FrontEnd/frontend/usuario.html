@@ -155,6 +155,10 @@
             <span><strong>Câmera sem sinal</strong><small>Quando uma câmera para de enviar dados</small></span>
         </label>
         <label class="preferencia">
+            <input type="checkbox" id="notify_daily">
+            <span><strong>Resumo do dia</strong><small>Todo dia às 7h, o movimento do dia anterior</small></span>
+        </label>
+        <label class="preferencia">
             <input type="checkbox" id="notify_weekly">
             <span><strong>Relatórios semanais</strong><small>Movimento e atividade das câmeras</small></span>
         </label>
@@ -164,6 +168,7 @@
         </label>
         <button type="submit" class="btn-save">Salvar preferências</button>
     </form>
+    <button type="button" id="btn-resumo" class="btn-back" style="width:100%;margin-top:10px;background:#fff;cursor:pointer"><i class="fa-solid fa-paper-plane"></i> Enviar o resumo de ontem para o meu e-mail</button>
     <div id="prefs-message"></div>
 </div>
 

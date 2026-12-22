@@ -324,11 +324,37 @@ async function carregarChaveApi() {
 
         if (result.status === 'success') {
             els.apiKeyValue.value = result.data.tenant.api_key || ''
+            for (const campo of ['horas', 'de', 'ate']) {
+                document.getElementById(`silencio-${campo}`).value = result.data.silencio?.[campo] ?? ''
+            }
         }
     } catch (err) {
         els.apiKeyValue.value = 'Erro ao carregar'
     }
 }
+
+document.getElementById('btn-silencio').addEventListener('click', async () => {
+    const retorno = document.getElementById('silencio-feedback')
+    const mostrar = (texto, ok) => {
+        retorno.textContent = texto
+        retorno.style.display = 'block'
+        retorno.style.background = ok ? '#e6f4ea' : '#fdecea'
+        retorno.style.color = ok ? '#1e7d34' : '#b3261e'
+    }
+    const valor = (campo) => Number(document.getElementById(`silencio-${campo}`).value)
+
+    try {
+        const res = await fetch(`${API_ROOT}/tenant-info/silencio`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+            body: JSON.stringify({ horas: valor('horas'), de: valor('de'), ate: valor('ate') })
+        })
+        const result = await res.json()
+        mostrar(res.ok ? 'Aviso salvo!' : result.message, res.ok)
+    } catch {
+        mostrar('Erro ao comunicar com o servidor.', false)
+    }
+})
 
 function showApiKeyFeedback(message, ok) {
     els.apiKeyFeedback.textContent = message
