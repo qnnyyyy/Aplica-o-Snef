@@ -183,8 +183,8 @@ module.exports = (db) => {
             if (doDia.length) {
                 const [linhas] = await db.query(
                     `SELECT camera_id, received_at,
-                            CAST(raw_json->>'$.Data[0].CountingInfo[0].In' AS UNSIGNED) AS entradas,
-                            CAST(raw_json->>'$.Data[0].CountingInfo[0].Out' AS UNSIGNED) AS saidas
+                            CAST(raw_json->>'$.Data[0].CountingInfo[0].In' AS SIGNED) AS entradas,
+                            CAST(raw_json->>'$.Data[0].CountingInfo[0].Out' AS SIGNED) AS saidas
                      FROM raw_payloads
                      WHERE camera_id IN (?) AND tenant_id = ? AND received_at >= ? AND received_at < ?`,
                     [
@@ -264,8 +264,8 @@ module.exports = (db) => {
             )
             const [totais] = await db.query(
                 `SELECT camera_id,
-                        SUM(CAST(raw_json->>'$.Data[0].CountingInfo[0].In' AS UNSIGNED)) AS entradas,
-                        SUM(CAST(raw_json->>'$.Data[0].CountingInfo[0].Out' AS UNSIGNED)) AS saidas
+                        SUM(CAST(raw_json->>'$.Data[0].CountingInfo[0].In' AS SIGNED)) AS entradas,
+                        SUM(CAST(raw_json->>'$.Data[0].CountingInfo[0].Out' AS SIGNED)) AS saidas
                  FROM raw_payloads
                  WHERE tenant_id = ? AND received_at >= CURDATE()
                  GROUP BY camera_id`,

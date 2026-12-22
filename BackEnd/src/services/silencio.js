@@ -1,7 +1,7 @@
 const PADRAO = { horas: 3, de: 6, ate: 22 }
 
-const ENTRADAS = "IFNULL(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].In' AS UNSIGNED), 0)"
-const SAIDAS = "IFNULL(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].Out' AS UNSIGNED), 0)"
+const ENTRADAS = "IFNULL(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].In' AS SIGNED), 0)"
+const SAIDAS = "IFNULL(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].Out' AS SIGNED), 0)"
 
 async function ajustes(dbPromise, tenantId) {
     const [linhas] = await dbPromise.query(

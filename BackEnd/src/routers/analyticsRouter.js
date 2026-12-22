@@ -156,8 +156,8 @@ module.exports = (dbPromise) => {
             const [linhas] = await dbPromise.query(
                 `SELECT DATE_FORMAT(rp.received_at, '%Y-%m-%d') AS dia,
                         HOUR(rp.received_at) AS hora,
-                        IFNULL(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].In' AS UNSIGNED)), 0) AS total_in,
-                        IFNULL(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].Out' AS UNSIGNED)), 0) AS total_out
+                        IFNULL(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].In' AS SIGNED)), 0) AS total_in,
+                        IFNULL(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].Out' AS SIGNED)), 0) AS total_out
                  FROM raw_payloads rp
                  INNER JOIN cameras c ON c.id = rp.camera_id AND c.tenant_id = ?
                  WHERE rp.tenant_id = ? AND DATE(rp.received_at) IN (?, ?)
@@ -234,8 +234,8 @@ module.exports = (dbPromise) => {
             const [somas] = await dbPromise.query(
                 `SELECT DAYOFWEEK(rp.received_at) AS dia_semana,
                         HOUR(rp.received_at) AS hora,
-                        IFNULL(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].In' AS UNSIGNED)), 0)
-                          + IFNULL(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].Out' AS UNSIGNED)), 0) AS total
+                        IFNULL(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].In' AS SIGNED)), 0)
+                          + IFNULL(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].Out' AS SIGNED)), 0) AS total
                  ${origem}
                  GROUP BY dia_semana, hora`,
                 params
@@ -332,8 +332,8 @@ module.exports = (dbPromise) => {
         }
     })
 
-    const ENTRADAS = "IFNULL(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].In' AS UNSIGNED)), 0)"
-    const SAIDAS = "IFNULL(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].Out' AS UNSIGNED)), 0)"
+    const ENTRADAS = "IFNULL(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].In' AS SIGNED)), 0)"
+    const SAIDAS = "IFNULL(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].Out' AS SIGNED)), 0)"
 
     router.get('/forecast', tenantMiddleware, async (req, res) => {
         try {

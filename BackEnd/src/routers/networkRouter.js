@@ -1,8 +1,8 @@
 const router = require('express').Router()
 const tenantMiddleware = require('../tenantMiddleware')
 
-const ENTRADAS = "IFNULL(SUM(CAST(raw_json->>'$.Data[0].CountingInfo[0].In' AS UNSIGNED)), 0)"
-const SAIDAS = "IFNULL(SUM(CAST(raw_json->>'$.Data[0].CountingInfo[0].Out' AS UNSIGNED)), 0)"
+const ENTRADAS = "IFNULL(SUM(CAST(raw_json->>'$.Data[0].CountingInfo[0].In' AS SIGNED)), 0)"
+const SAIDAS = "IFNULL(SUM(CAST(raw_json->>'$.Data[0].CountingInfo[0].Out' AS SIGNED)), 0)"
 const ORDEM = { critico: 0, atencao: 1, ok: 2, sem_cameras: 3 }
 
 function situacao(estacao) {

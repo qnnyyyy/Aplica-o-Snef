@@ -2,8 +2,8 @@ const cron = require('node-cron')
 const { transporter, logoAttachment } = require('../utils/mailer')
 const { situacaoDasCameras } = require('./silencio')
 
-const ENTRADAS = "IFNULL(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].In' AS UNSIGNED)), 0)"
-const SAIDAS = "IFNULL(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].Out' AS UNSIGNED)), 0)"
+const ENTRADAS = "IFNULL(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].In' AS SIGNED)), 0)"
+const SAIDAS = "IFNULL(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].Out' AS SIGNED)), 0)"
 
 const escapar = (texto) => String(texto ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'

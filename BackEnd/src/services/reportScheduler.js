@@ -33,8 +33,8 @@ async function enviarRelatoriosSemanais(dbPromise) {
                 c.camera_id AS camera_serial,
                 c.local_instalacao AS local,
                 IFNULL(z.name, 'Geral') AS zone,
-                CAST(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].In' AS UNSIGNED)) AS UNSIGNED) AS total_in,
-                CAST(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].Out' AS UNSIGNED)) AS UNSIGNED) AS total_out
+                CAST(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].In' AS SIGNED)) AS SIGNED) AS total_in,
+                CAST(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].Out' AS SIGNED)) AS SIGNED) AS total_out
             FROM raw_payloads rp
             INNER JOIN cameras c ON rp.camera_id = c.id AND c.tenant_id = ?
             LEFT JOIN zones z ON c.zone_id = z.id AND z.tenant_id = ?
@@ -48,8 +48,8 @@ async function enviarRelatoriosSemanais(dbPromise) {
 
         const [[anterior]] = await dbPromise.query(`
             SELECT
-                IFNULL(SUM(CAST(raw_json->>'$.Data[0].CountingInfo[0].In' AS UNSIGNED)), 0) AS entradas,
-                IFNULL(SUM(CAST(raw_json->>'$.Data[0].CountingInfo[0].Out' AS UNSIGNED)), 0) AS saidas
+                IFNULL(SUM(CAST(raw_json->>'$.Data[0].CountingInfo[0].In' AS SIGNED)), 0) AS entradas,
+                IFNULL(SUM(CAST(raw_json->>'$.Data[0].CountingInfo[0].Out' AS SIGNED)), 0) AS saidas
             FROM raw_payloads
             WHERE tenant_id = ? AND received_at >= NOW() - INTERVAL 14 DAY AND received_at < NOW() - INTERVAL 7 DAY
         `, [tenant.id])

@@ -30,8 +30,8 @@ module.exports = (dbPromise) => {
 
             const [totais] = await dbPromise.query(`
                 SELECT 
-                    IFNULL(SUM(CAST(raw_json->>'$.Data[0].CountingInfo[0].In' AS UNSIGNED)), 0) AS totalIn,
-                    IFNULL(SUM(CAST(raw_json->>'$.Data[0].CountingInfo[0].Out' AS UNSIGNED)), 0) AS totalOut
+                    IFNULL(SUM(CAST(raw_json->>'$.Data[0].CountingInfo[0].In' AS SIGNED)), 0) AS totalIn,
+                    IFNULL(SUM(CAST(raw_json->>'$.Data[0].CountingInfo[0].Out' AS SIGNED)), 0) AS totalOut
                 FROM raw_payloads rp
                 WHERE DATE(rp.received_at) = CURDATE()
                 AND rp.tenant_id = ?
@@ -41,8 +41,8 @@ module.exports = (dbPromise) => {
                 SELECT 
                     rp.received_at AS event_time,
                     c.name AS camera,
-                    CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].In' AS UNSIGNED) AS total_in,
-                    CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].Out' AS UNSIGNED) AS total_out
+                    CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].In' AS SIGNED) AS total_in,
+                    CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].Out' AS SIGNED) AS total_out
                 FROM raw_payloads rp
                 INNER JOIN cameras c ON rp.camera_id = c.id AND c.tenant_id = ?
                 WHERE DATE(rp.received_at) = CURDATE() 
@@ -69,8 +69,8 @@ module.exports = (dbPromise) => {
             const [hourly] = await dbPromise.query(`
                 SELECT
                     HOUR(rp.received_at) AS hora,
-                    IFNULL(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].In' AS UNSIGNED)), 0) AS totalIn,
-                    IFNULL(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].Out' AS UNSIGNED)), 0) AS totalOut
+                    IFNULL(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].In' AS SIGNED)), 0) AS totalIn,
+                    IFNULL(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].Out' AS SIGNED)), 0) AS totalOut
                 FROM raw_payloads rp
                 WHERE DATE(rp.received_at) = CURDATE()
                 AND rp.tenant_id = ?
@@ -161,8 +161,8 @@ module.exports = (dbPromise) => {
                     c.camera_id AS camera_serial,
                     IFNULL(z.name, 'Geral') AS zone,
                     c.local_instalacao AS local,
-                    CAST(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].In' AS UNSIGNED)) AS UNSIGNED) AS total_in,
-                    CAST(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].Out' AS UNSIGNED)) AS UNSIGNED) AS total_out
+                    CAST(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].In' AS SIGNED)) AS SIGNED) AS total_in,
+                    CAST(SUM(CAST(rp.raw_json->>'$.Data[0].CountingInfo[0].Out' AS SIGNED)) AS SIGNED) AS total_out
                 FROM raw_payloads rp
                 INNER JOIN cameras c ON rp.camera_id = c.id AND c.tenant_id = ?
                 LEFT JOIN zones z ON c.zone_id = z.id AND z.tenant_id = ?
