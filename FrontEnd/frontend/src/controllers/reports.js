@@ -247,8 +247,8 @@ function linhaDaTabela(row, index) {
             <td>${new Date(row.event_time).toLocaleDateString('pt-BR')} · ${faixa(new Date(row.event_time).getHours())}</td>
             <td>${escapar(row.camera_friendly_name)} (${escapar(row.camera_serial || 'S/N')})</td>
             <td>${escapar(row.zone)}</td>
-            <td class="direction-IN">${parseInt(row.total_in) || 0}</td>
-            <td class="direction-OUT">${parseInt(row.total_out) || 0}</td>
+            <td class="direction-IN">${(parseInt(row.total_in) || 0).toLocaleString('pt-BR')}</td>
+            <td class="direction-OUT">${(parseInt(row.total_out) || 0).toLocaleString('pt-BR')}</td>
             <td><button class="btn-export-row" onclick="exportarLinha(${index})">Exportar</button></td>
         </tr>
     `;

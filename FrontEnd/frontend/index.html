@@ -494,8 +494,8 @@
                     });
                 }
 
-                document.getElementById('total-in').innerText = totalIn;
-                document.getElementById('total-out').innerText = totalOut;
+                document.getElementById('total-in').innerText = Number(totalIn || 0).toLocaleString('pt-BR');
+                document.getElementById('total-out').innerText = Number(totalOut || 0).toLocaleString('pt-BR');
 
                 renderEvents();
 
@@ -582,11 +582,11 @@
             
             let displayLines = '';
             if (event.total_in > 0 && (eventFilter === 'ALL' || eventFilter === 'IN')) {
-                displayLines += `<span style="font-weight:bold; color:#28a745;">↑ ENTRADA (${event.total_in})</span>`;
+                displayLines += `<span style="font-weight:bold; color:#28a745;">↑ ENTRADA (${event.total_in.toLocaleString('pt-BR')})</span>`;
             }
             if (event.total_out > 0 && (eventFilter === 'ALL' || eventFilter === 'OUT')) {
                 if (displayLines) displayLines += ' | ';
-                displayLines += `<span style="font-weight:bold; color:#dc3545;">↓ SAÍDA (${event.total_out})</span>`;
+                displayLines += `<span style="font-weight:bold; color:#dc3545;">↓ SAÍDA (${event.total_out.toLocaleString('pt-BR')})</span>`;
             }
 
             return `<li>

@@ -1,3 +1,4 @@
+import './numeros.js'
 (function () {
     const fetchOriginal = window.fetch
 
