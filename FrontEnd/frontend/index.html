@@ -565,7 +565,7 @@
 
         let filtered = [];
         if (eventFilter === 'ALL') {
-            filtered = currentEvents;
+            filtered = currentEvents.filter(e => e.total_in > 0 || e.total_out > 0);
         } else if (eventFilter === 'IN') {
             filtered = currentEvents.filter(e => e.total_in > 0);
         } else if (eventFilter === 'OUT') {
